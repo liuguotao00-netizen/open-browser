@@ -69,8 +69,10 @@ try {
   await mkdir(engine, { recursive: true });
   const sourceEngine = path.join(root, '.open-browser', 'engine');
   const executable = path.relative(sourceEngine, await engineExecutable());
-  const build = executable.split(path.sep)[0];
-  copyTree(path.join(sourceEngine, build), path.join(engine, build));
+  const platformDirectory = path.dirname(path.resolve(sourceEngine, executable, '../../..'));
+  const packagedDirectory = path.join(engine,path.relative(sourceEngine,platformDirectory));
+  await mkdir(path.dirname(packagedDirectory),{recursive:true});
+  copyTree(platformDirectory,packagedDirectory);
   // Brand the packaged browser, which owns the visible window and Dock entry.
   const originalBinary = path.join(engine, executable);
   const originalBundle = path.resolve(path.dirname(originalBinary), '../..');

@@ -11,7 +11,7 @@ const fallbackSource = `(() => {
   if (current) { current.enabled = true; return; }
   const state = { enabled: true };
   const block = event => {
-    if (!state.enabled) return;
+    if (!state.enabled || !event.isTrusted) return;
     event.preventDefault();
     event.stopImmediatePropagation();
   };

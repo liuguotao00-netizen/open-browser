@@ -18,7 +18,9 @@ export const recoveryHints = Object.freeze({
   stale_document: '重新 observe 当前页面后再执行动作。',
   stale_control: '重新 observe 获取最新 controlGeneration。',
   stale_observation: '重新 observe 当前页面，不要复用旧文档标识。',
-  target_obscured: '重新 observe 并等待遮罩消失，再用新的 operationId 重试。',
+  target_obscured: '查看回执的 obstruction 和当前观察中的前景弹窗，确认遮罩消失后再操作。',
+  pixel_permission_required: '请用户在当前标签的扩展内为任务所有者授权截图。委托客户端需由管理员按 principalId 和 origin 授权。',
+  stale_visual_frame: '重新截取目标所在的稳定区域，并在该帧有效期内操作。',
   target_ambiguous: '用 observe 的 locator 或 within 缩小目标范围。',
   target_missing: '重新 observe 并核对页面状态或目标名称。',
   navigation_failed: '先 observe 当前页面和地址，再决定是否重试导航。',
@@ -34,7 +36,7 @@ export const recoveryHints = Object.freeze({
   workspace_not_found: '核对 profileId。服务重启后用 getRecoverySummary 查历史，并请用户重新授权原页。',
   finish_preview_changed: '等待当前操作完成，重新调用 previewFinish 核对页面清单。',
   input_guard_unavailable: '请检查 Dev Chromium 是否包含受管页面输入保护补丁。',
-  workspace_under_user_control: '等待用户交回 Agent 控制权后重新 observe。',
+  workspace_under_user_control: '用原页面句柄调用 reattachPage 并传 waitMs 等待交回和新观察。',
   outcome_unknown: '先用 getOperation 或 diagnoseOperation，并核对站点结果后再重试。',
   inspect_before_retry: '先核对站点是否已生效，再决定是否提交新的 operationId。',
   run_timeout: '运行预算已耗尽。用同一 operationId 查询回执，并核对站点结果后再决定是否继续。',
@@ -135,8 +137,8 @@ export class OpenBrowserClient {
   runWorkflow(page, request) { return this.call('runWorkflow',{...request,...page}); }
   act(page, operation) { return this.call('act', { ...operation, ...page }); }
   diagnoseOperation(workspaceId, operationId) { return this.call('diagnoseOperation', {workspaceId, operationId}); }
-  getOperation(workspaceId, operationId) {
-    return this.call('getOperation', { workspaceId, operationId });
+  getOperation(workspaceId, operationId, {waitMs} = {}) {
+    return this.call('getOperation', { workspaceId, operationId, ...(waitMs !== undefined && {waitMs}) });
   }
   cancelOperation(workspaceId, operationId) {
     return this.call('cancelOperation', { workspaceId, operationId });

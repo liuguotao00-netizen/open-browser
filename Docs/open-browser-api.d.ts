@@ -18,7 +18,7 @@ export interface WorkspaceInfo {
   pageAvailability:'managed'|'closed'|'unregistered'|'sync_pending';
   nextAction:'wait_for_sync'|'reattachPage'|'request_tab_selection'|'wait_for_agent_control';
   accountAlias?:string;
-  pages: ReadonlyArray<PageHandle & { ownership:'user'|'agent'; syncState:'synced'|'not_required'|'sync_pending'; syncRevision:number; lastSyncedAt:number|null; documentId:string; origin: string; title: string; openerPageId?:string; openedByOperationId?:string }>;
+  pages: ReadonlyArray<PageHandle & { readyForAgent:boolean; ownership:'user'|'agent'; syncState:'synced'|'not_required'|'sync_pending'; syncRevision:number; lastSyncedAt:number|null; documentId:string; origin: string; title: string; openerPageId?:string; openedByOperationId?:string }>;
   activity: WorkspaceActivity;
   blockedOrigins?: Array<{origin:string; scope:'resource'|'navigation'; reason:string; resourceType:string}>;
 }
@@ -176,6 +176,7 @@ export interface OperationReceipt {
   stepKind?: PageAction['kind'];
   completedSteps: number;
   error?: string;
+  obstruction?:{targetBounds:{x:number;y:number;width:number;height:number};element:string;inDialog:boolean;inputGuard:string;cause:'foreground_dialog'|'element_intercepts_pointer'|'unknown';nextAction:'inspect_dialog'|'observe_target';dialogBounds?:{x:number;y:number;width:number;height:number}};
   observation?: PageObservation;
   delta?: {changed?: ObservedElement[]; textChanged:boolean; text?:string; added:Array<{role:string;name:string}>; removed:Array<{role:string;name:string}>};
   dialogIds?: string[];
@@ -196,7 +197,7 @@ export interface OpenBrowserV1 {
     diagnostics:'redacted';
     credentials:'memory-scoped';
   };visual:{enabled:boolean;actions:readonly string[]}}>;
-  captureVisual(page:PageHandle,options?:{region?:VisualRect;ref?:string}):Promise<VisualFrame>;
+  captureVisual(page:PageHandle,options?:{region?:VisualRect;ref?:string;liveCanvas?:boolean}):Promise<VisualFrame>;
   createWorkspace(options?: CreateWorkspaceOptions): Promise<WorkspaceInfo>;
   open(options: OpenOptions): Promise<PageHandle>;
   /** SDK convenience. Opens one URL and observes it with fresh document metadata. */
@@ -208,12 +209,13 @@ export interface OpenBrowserV1 {
   reattachPage(page:PageHandle, options?:{waitMs?:number}):Promise<PageObservation>;
   previewFinish(workspaceId:string, keepPageIds?:string[]):Promise<{previewId:string; keptPageIds:string[]; closedPageIds:string[]}>;
   canvasSnapshot(page:PageHandle):Promise<PageHandle & {documentId:string; controlGeneration:string; snapshotVersion:string;
-    adapter:'react-flow'|'chat'|'unsupported'; nodes:Array<{id:string; label:string; selected:boolean}>;
+    adapter:'react-flow'|'chat'|'unsupported'; reason?:'canvas_without_semantic_adapter'|'no_supported_markup';
+    fallback?:{dom:'observe';visualStatus:string;visual?:'captureVisual';grant?:'admin.setPixelPermission'|'extension_pixel_permission';origin?:string}; nodes:Array<{id:string; label:string; selected:boolean}>;
     edges:Array<{id:string; label:string; selected:boolean; source?:string; target?:string}>; messages:Array<{role:string; text:string}>;
     attachments:Array<{label:string}>; truncated:boolean}>;
   observe(page: PageHandle & ObserveOptions): Promise<PageObservation>;
   /** SDK convenience. Observes and queues an action batch through one service request. */
-  observeAndAct(page: PageHandle & ObserveOptions, request: {actions: readonly PageAction[];operationId?:string;observeAfter?:'full'|'delta';timeoutMs?:number}): Promise<{observation:PageObservation;receipt:OperationReceipt}>;
+  observeAndAct(page: PageHandle & ObserveOptions, request: {actions: readonly PageAction[];operationId?:string;waitMs?:number;observeAfter?:'full'|'delta';timeoutMs?:number}): Promise<{observation:PageObservation;receipt:OperationReceipt}>;
   runWorkflow(page:PageHandle,request:WorkflowRequest):Promise<OperationReceipt>;
   act(page: PageHandle, request: {
     operationId: string;
@@ -225,9 +227,9 @@ export interface OpenBrowserV1 {
     timeoutMs?: number;
   }): Promise<OperationReceipt>;
   /** SDK convenience. Observes immediately before acting and generates an operation ID when omitted. */
-  actAfterObserve(page: PageHandle, request: {actions: readonly PageAction[];operationId?:string;observeAfter?:'full'|'delta';timeoutMs?:number}): Promise<{observation:PageObservation;receipt:OperationReceipt}>;
+  actAfterObserve(page: PageHandle, request: {actions: readonly PageAction[];operationId?:string;waitMs?:number;observeAfter?:'full'|'delta';timeoutMs?:number}): Promise<{observation:PageObservation;receipt:OperationReceipt}>;
   diagnoseOperation(workspaceId:string,operationId:string):Promise<{version:1;state:string;phase?:OperationReceipt['phase'];totalSteps?:number;completedSteps:number;dispatchRecorded:boolean;category:string;nextAction:string}>;
-  getOperation(workspaceId: string, operationId: string): Promise<OperationReceipt>;
+  getOperation(workspaceId: string, operationId: string, options?:{waitMs?:number}): Promise<OperationReceipt>;
   finishWorkspace(workspaceId:string, keepPageIds:string[], operationId:string, previewId?:string): Promise<OperationReceipt>;
   /** SDK convenience. Generates a fresh idempotency key for finishing a workspace. */
   finish(workspaceId:string, keepPageIds?:string[]): Promise<OperationReceipt>;
@@ -238,12 +240,14 @@ export interface OpenBrowserV1 {
   readOutput(workspaceId:string, outputId:string, options?:{partName?:string;offset?:number;limit?:number}): Promise<OutputChunk>;
   cancelDownload(workspaceId:string,downloadId:string): Promise<WorkspaceDownload>;
   getRecoverySummary(workspaceId:string, options?:{after?:number;objectsAfter?:number;limit?:number}): Promise<{
-    workspaceId:string; mode:WorkspaceInfo['mode']|'unavailable'; pages:Array<{pageId:string;next:'observe'|'handle_unavailable'; lastDisposition?:'released'|'closed'; pageAvailability:'managed'|'unregistered'|'closed'; nextAction:string}>;
+    workspaceId:string; mode:WorkspaceInfo['mode']|'unavailable'; closeReason?:'explicit_close'|'idle_timeout'|'finished'|'service_shutdown'|'open_failed'|'unknown'; pages:Array<{pageId:string;origin?:string;next:'observe'|'handle_unavailable'; lastDisposition?:'released'|'closed'; pageAvailability:'managed'|'restorable'|'unregistered'|'closed'; nextAction:string}>;
     deliveries:Array<{downloadId:string}>; outputs:Array<{outputId:string}>; operations:Array<OperationReceipt & {next:'verify_site'|'poll'|'already_completed'|'inspect_receipt'}>;
     nextCursor:number|null; nextObjectCursor:number|null;
   }>;
   listOperations(workspaceId:string, options?:{after?:number;limit?:number}): Promise<{operations:OperationReceipt[];nextCursor:number|null}>;
   eventCursor(workspaceId:string):Promise<{nextCursor:number}>;
+  waitForEvent(page:{workspaceId:string}, options:{after:number;kind:'page_bound';timeoutMs?:number}):
+    Promise<{event:null|{sequence:number;kind:string;state:string;pageId:string;resourceId:string};nextCursor:number}>;
   waitForEvent(page:PageHandle, options:{after:number;kind:'dialog'|'download'|'popup';operationId?:string;timeoutMs?:number}):
     Promise<{event:null|{sequence:number;kind:string;state:string;pageId:string;resourceId:string;operationId?:string};nextCursor:number}>;
   listEvents(workspaceId:string, options?:{after?:number;limit?:number}): Promise<{
@@ -279,7 +283,7 @@ export interface OpenBrowserHostV1 {
   previewPage(page: PageHandle): Promise<Omit<PageObservation, 'elements'>>;
   showPage(page: PageHandle): Promise<PageHandle>;
   takeControl(params: { workspaceId: string; pageId?: string; controlGeneration?: string }): Promise<WorkspaceInfo>;
-  returnToAgent(params: { workspaceId: string; controlGeneration?: string }): Promise<WorkspaceInfo>;
+  returnToAgent(params: { workspaceId: string; pageId?:string; controlGeneration?: string }): Promise<WorkspaceInfo & {observation?:PageObservation;pageError?:{pageId:string;code:string}}>;
   grantOrigin(params:{workspaceId:string;controlGeneration:string;origin:string;scope:'resource'|'navigation'}):Promise<unknown>;
   resolveCredential(params:PageHandle & {documentId:string;controlGeneration:string;operationId:string;origin:string;credentialRef:string;value:string}):Promise<{credentialRef:string;saved:true}>;
   setCredential(params: {

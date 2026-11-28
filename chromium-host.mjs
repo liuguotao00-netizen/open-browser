@@ -52,7 +52,7 @@ export async function chromiumHost(context) {
   };
   let initial = await worker();
   const currentVersion = host => evaluateWorker(host, () => globalThis.openBrowserGroupVersion);
-  if (await currentVersion(initial) !== 12) {
+  if (await currentVersion(initial) !== 14) {
     // A persistent Chromium profile can start the previous cached MV3 worker.
     const replacement = context.waitForEvent('serviceworker', { predicate: isHost, timeout: 10000 });
     try {
@@ -63,7 +63,7 @@ export async function chromiumHost(context) {
       // Chromium can defer the replacement worker until its next profile launch.
       throw Object.assign(new Error('工作区扩展已请求更新', { cause }), { code: 'extension_reload' });
     }
-    if (await currentVersion(initial) !== 12) throw new Error('请重新构建 open-browser 工作区扩展。');
+    if (await currentVersion(initial) !== 14) throw new Error('请重新构建 open-browser 工作区扩展。');
   }
   let stopped = false;
   let lastState;

@@ -26,6 +26,9 @@ export class AccessRegistry {
         id TEXT PRIMARY KEY, owner TEXT NOT NULL, name TEXT NOT NULL DEFAULT '',
         agentName TEXT NOT NULL DEFAULT '', createdAt INTEGER NOT NULL DEFAULT 0,
         updatedAt INTEGER NOT NULL DEFAULT 0);
+      CREATE TABLE IF NOT EXISTS resumable_tabs(
+        task TEXT PRIMARY KEY REFERENCES tasks(id) ON DELETE CASCADE,
+        page TEXT NOT NULL, origin TEXT NOT NULL, entry TEXT NOT NULL, expires INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS grants(client TEXT REFERENCES clients(id) ON DELETE CASCADE,
         task TEXT REFERENCES tasks(id) ON DELETE CASCADE,permission TEXT NOT NULL,PRIMARY KEY(client,task));`);
     const taskColumns = new Set(this.db.prepare('PRAGMA table_info(tasks)').all().map(field => field.name));
@@ -53,17 +56,19 @@ export class AccessRegistry {
     return typeof task === 'string' && this.db.prepare('SELECT permission FROM grants WHERE client=? AND task=?').get(client,task)?.permission;
   }
   async call(engine, client, method, params) {
-    if (['capabilities','listWorkspaces','createWorkspace'].includes(method)) params = validateRequest(method,params);
+    if (['capabilities','listWorkspaces','createWorkspace','open'].includes(method)) params = validateRequest(method,params);
     if (method === 'capabilities') return engine.call(method,{},client);
-    if (method === 'createWorkspace') {
+    if (method === 'createWorkspace' || method === 'open') {
       const info = await engine.call(method, params, client);
       if (client !== 'local' && !this.db.prepare('SELECT id FROM clients WHERE id=?').get(client)) {
         await engine.call('closeWorkspace', {workspaceId:info.workspaceId}, client);
         fail('forbidden');
       }
+      const workspace = engine.workspaces.get(info.workspaceId);
+      if (!workspace) fail('workspace_not_found');
       const now = Date.now();
       this.db.prepare('INSERT INTO tasks(id,owner,name,agentName,createdAt,updatedAt) VALUES(?,?,?,?,?,?)')
-        .run(info.workspaceId, client, info.name || '', info.agentName || '', now, now);
+        .run(info.workspaceId, client, workspace.name, workspace.agentName, now, now);
       return info;
     }
     if (method === 'listWorkspaces') {

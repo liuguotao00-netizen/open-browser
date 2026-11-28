@@ -28,6 +28,7 @@ export class ReceiptStore {
         inflight INTEGER NOT NULL, expires INTEGER NOT NULL, PRIMARY KEY(owner,workspace,operation));
       CREATE TABLE IF NOT EXISTS recovery_objects (
         owner TEXT NOT NULL, workspace TEXT NOT NULL, kind TEXT NOT NULL, id TEXT NOT NULL, expires INTEGER NOT NULL,
+        origin TEXT,
         PRIMARY KEY(owner,workspace,kind,id));
       CREATE INDEX IF NOT EXISTS recovery_expiry ON recovery_objects(expires);
       CREATE INDEX IF NOT EXISTS receipt_expiry ON receipts(expires);
@@ -38,6 +39,8 @@ export class ReceiptStore {
       CREATE INDEX IF NOT EXISTS event_expiry ON events(expires);`);
     if (!this.db.prepare('PRAGMA table_info(recovery_objects)').all().some(field => field.name === 'disposition'))
       this.db.exec('ALTER TABLE recovery_objects ADD COLUMN disposition TEXT');
+    if (!this.db.prepare('PRAGMA table_info(recovery_objects)').all().some(field => field.name === 'origin'))
+      this.db.exec('ALTER TABLE recovery_objects ADD COLUMN origin TEXT');
     this.sweep = this.db.prepare('DELETE FROM receipts WHERE expires <= ?');
     this.sweepRecovery = this.db.prepare('DELETE FROM recovery_objects WHERE expires<=?');
     this.sweepRecovery.run(Date.now());
@@ -62,9 +65,9 @@ export class ReceiptStore {
     }
   }
 
-  remember(owner, workspace, kind, id) {
-    this.db.prepare('INSERT OR REPLACE INTO recovery_objects(owner,workspace,kind,id,expires) VALUES (?,?,?,?,?)')
-      .run(owner, workspace, kind, id, Date.now() + retentionMs);
+  remember(owner, workspace, kind, id, {origin = null} = {}) {
+    this.db.prepare('INSERT OR REPLACE INTO recovery_objects(owner,workspace,kind,id,expires,origin) VALUES (?,?,?,?,?,?)')
+      .run(owner, workspace, kind, id, Date.now() + retentionMs, origin);
   }
 
   pageDisposition(owner, workspace, id, disposition) {
@@ -72,10 +75,16 @@ export class ReceiptStore {
       .run(disposition, owner, workspace, id);
   }
 
+  closeReason(owner, workspace) {
+    const row = this.db.prepare("SELECT state FROM events WHERE owner=? AND workspace=? AND kind='workspace_end' AND expires>? ORDER BY sequence DESC LIMIT 1")
+      .get(owner, workspace, Date.now());
+    return row?.state ?? 'unknown';
+  }
+
   recoveryObjects(owner, workspace, after = 0, limit = 50) {
     if (!Number.isSafeInteger(after) || after < 0) throw Object.assign(new Error('invalid_params'), {code:'invalid_params'});
     // ReceiptStore.list has already validated the common limit.
-    const rows = this.db.prepare('SELECT rowid,kind,id,disposition FROM recovery_objects WHERE owner=? AND workspace=? AND expires>? AND rowid>? ORDER BY rowid LIMIT ?')
+    const rows = this.db.prepare('SELECT rowid,kind,id,disposition,origin FROM recovery_objects WHERE owner=? AND workspace=? AND expires>? AND rowid>? ORDER BY rowid LIMIT ?')
       .all(owner, workspace, Date.now(), after, limit + 1);
     return {records:rows.slice(0,limit), nextObjectCursor:rows.length > limit ? rows[limit-1].rowid : null};
   }
@@ -138,15 +147,16 @@ export class ReceiptStore {
 
   waitForEvent(owner,{workspaceId,pageId,operationId,kind,after,timeoutMs=5000}) {
     if (!Number.isSafeInteger(after) || after<0 || !Number.isSafeInteger(timeoutMs) || timeoutMs<1 || timeoutMs>10000 ||
-        !['dialog','popup','download'].includes(kind) || typeof pageId!=='string' ||
+        (!['dialog','popup','download','page_bound'].includes(kind)) ||
+        (typeof pageId!=='string' && !(kind==='page_bound' && pageId===undefined)) ||
         (operationId!==undefined && typeof operationId!=='string'))
       throw Object.assign(new Error('invalid_params'),{code:'invalid_params'});
     const sql=`SELECT sequence,kind,state,pageId,resourceId,operationId FROM events
-      WHERE owner=? AND workspace=? AND pageId=? AND kind=? AND sequence>? AND expires>?
+      WHERE owner=? AND workspace=? AND (? IS NULL OR pageId=?) AND kind=? AND sequence>? AND expires>?
       AND (? IS NULL OR operationId=?) ORDER BY sequence LIMIT 1`;
     const query=this.db.prepare(sql);
     const read=()=>{
-      const row=query.get(owner,workspaceId,pageId,kind,after,Date.now(),operationId??null,operationId??null);
+      const row=query.get(owner,workspaceId,pageId??null,pageId??null,kind,after,Date.now(),operationId??null,operationId??null);
       if (row?.operationId===null) delete row.operationId;
       return row && {event:row,nextCursor:row.sequence};
     };

@@ -95,6 +95,7 @@ test('a CLI-created page survives process exit and can be observed by an authori
       const target=browser.contexts().flatMap(context=>context.pages()).find(page=>page.url()===app.studio.demoUrl);
       assert.ok(target,'temporary demo page is open');
       await target.bringToFront();
+      await target.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
       const frame=await reader.captureVisual(handle,{region});
       assert.equal(frame.mimeType,'image/png');
       await new Promise(r=>setTimeout(r,160));
@@ -111,6 +112,9 @@ test('a CLI-created page survives process exit and can be observed by an authori
       await cli('admin.grant',{...scope,permission:'read'},stateDir);
       await denied();
     } finally { await readerMcp.close(); }
+    const quick = await cli('open',{name:'快捷入口授权',url:app.studio.demoUrl},stateDir);
+    await cli('admin.setPixelPermission',{workspaceId:quick.workspaceId,principalId:'local',origin,allow:true},stateDir);
+    await cli('closeWorkspace',{workspaceId:quick.workspaceId},stateDir);
     const listing = await mcp.listTools();
     for (const name of ['takeControl', 'returnToAgent', 'setCredential', 'previewPage', 'showPage']) {
       assert.ok(!listing.tools.some(tool => tool.name === name));

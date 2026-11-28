@@ -9,7 +9,7 @@ export const readCapabilities = Object.freeze([
 
 export const desktopCapabilities = Object.freeze([
   'offerCurrentTab', 'listUploads', 'grantUpload', 'revokeUpload', 'respondDialog',
-  'listDownloads', 'cancelDownload', 'keepDownload', 'visualStatus',
+  'listDownloads', 'cancelDownload', 'keepDownload', 'visualStatus','setPagePixelPermission',
   'diagnoseOperation', 'listWorkspaces', 'getWorkspace', 'takeControl',
   'returnToAgent', 'resolveCredential', 'grantOrigin', 'finishWorkspace',
   'listOperations', 'listEvents', 'eventCursor', 'listAgentHistory', 'closeWorkspace', 'showPage',

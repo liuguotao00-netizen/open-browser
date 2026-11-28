@@ -1,7 +1,7 @@
 'use strict';
 
 importScripts('workspace-title.js', 'tab-action.js');
-globalThis.openBrowserGroupVersion = 12;
+globalThis.openBrowserGroupVersion = 14;
 
 const groupsInProgress = new Map();
 
@@ -186,7 +186,7 @@ globalThis.openBrowserShow = async function () {
 };
 
 const newtabMethods = new Set(['listWorkspaces', 'listAgentHistory', 'listEvents']);
-const methods = new Set(['offerCurrentTab','listUploads','grantUpload','revokeUpload','respondDialog','listDownloads','cancelDownload','keepDownload','visualStatus','listOperations','listEvents', 'listWorkspaces', 'getWorkspace', 'takeControl', 'returnToAgent', 'grantOrigin', 'resolveCredential', 'finishWorkspace']);
+const methods = new Set(['offerCurrentTab','listUploads','grantUpload','revokeUpload','respondDialog','listDownloads','cancelDownload','keepDownload','visualStatus','setPagePixelPermission','listOperations','listEvents', 'listWorkspaces', 'getWorkspace', 'takeControl', 'returnToAgent', 'grantOrigin', 'resolveCredential', 'finishWorkspace']);
 const pending = new Map();
 const queued = [];
 let waiting;
@@ -224,7 +224,7 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
     const target = (await chrome.debugger.getTargets()).find(t => t.type === 'page' && t.tabId === tabId);
     if (!target || target.id !== targetId || new URL(target.url).origin !== origin)
       throw Error('adoption_page_changed');
-    return hostRequest('offerCurrentTab', {workspaceId, targetId, origin, accountAlias});
+    return hostRequest('offerCurrentTab', {workspaceId, targetId, origin, accountAlias, resumeOnRestart:message.params.resumeOnRestart === true, bindOnApproval:message.params.bindOnApproval === true});
   };
   dispatch().then(result => respond({ result }), error => respond({ error: error.message }));
   return true;

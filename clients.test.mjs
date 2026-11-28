@@ -187,3 +187,50 @@ test('SDK convenience helpers keep fresh observation metadata and idempotent fin
   const error = new OpenBrowserError('stale_ref', 'stale');
   assert.equal(error.nextAction, recoveryHints.stale_ref);
 });
+
+test('observeAndAct submits one bounded request and getOperation can wait for its receipt', async () => {
+  const calls = [];
+  const server = createServer(async (req, res) => {
+    let body = '';
+    for await (const chunk of req) body += chunk;
+    const request = JSON.parse(body);
+    calls.push(request);
+    const result = request.method === 'observeAndAct'
+      ? { observation: { documentId: 'doc', controlGeneration: 'gen', elements: [] },
+          receipt: { operationId: request.params.operationId, state: 'completed', completedSteps: 1 } }
+      : { operationId: request.params.operationId, state: 'completed', completedSteps: 1 };
+    res.writeHead(200, {'content-type':'application/json'});
+    res.end(JSON.stringify({result}));
+  });
+  const dir = await mkdtemp(path.join(tmpdir(), 'ob-roundtrip-'));
+  const env = {...process.env, OPEN_BROWSER_STATE_DIR:dir};
+  const locations = JSON.parse(execFileSync(process.execPath, ['--input-type=module','-e',
+    "import {socketPath,tokenPath} from './paths.mjs';console.log(JSON.stringify({socketPath,tokenPath}));"],
+    {cwd:projectDir, env, encoding:'utf8'}));
+  try {
+    await mkdir(path.dirname(locations.tokenPath), {recursive:true});
+    await writeFile(locations.tokenPath, 'test-agent\n', {mode:0o600});
+    server.listen(locations.socketPath);
+    await once(server, 'listening');
+    const sdk = new OpenBrowserClient(locations);
+    const page = {workspaceId:'workspace',pageId:'page'};
+    const result = await sdk.observeAndAct(page, {
+      operationId:'one-request', waitMs:3000, observeAfter:'delta',
+      actions:[{kind:'click',ref:'button'}],
+    });
+    assert.equal(result.receipt.state, 'completed');
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].method, 'observeAndAct');
+    const receipt = await sdk.getOperation('workspace','one-request',{waitMs:3000});
+    assert.equal(receipt.state, 'completed');
+    assert.equal(calls.length, 2);
+    assert.equal(calls[1].params.waitMs, 3000);
+    sdk.close();
+  } finally {
+    if (server.listening) {
+      server.closeAllConnections();
+      await new Promise(resolve => server.close(resolve));
+    }
+    await rm(dir, {recursive:true,force:true});
+  }
+});

@@ -18,7 +18,8 @@
 <p id="adopt-site"></p>
 <label for="adopt-task">授权给哪个 Agent 任务</label><select id="adopt-task"></select>
 <label for="adopt-alias">账号别名（选填）</label><input id="adopt-alias" maxlength="48" placeholder="例如：工作账号">
-<div class="action"><button id="adopt" type="button">让 Agent 操作此页</button></div>
+<label><input type="checkbox" id="resume-tab">重启时恢复上次浏览会话，并继续此页任务</label>
+<div class="action"><button id="adopt" type="button">让 Agent 操作此页</button><button class="secondary" id="adopt-manual" type="button">生成备用授权码</button></div>
 <label id="adopt-result" hidden>将以下授权交给所选 Agent，两分钟内有效<input id="adopt-token" readonly></label>
 </section>
 <section id="workspace" hidden>
@@ -33,6 +34,7 @@
 <details id="uploads"><summary>授权上传文件</summary><p id="upload-origin"></p>
 <input id="upload-file" type="file"><div id="upload-list"></div></details>
 <details id="downloads" hidden><summary>任务下载</summary><div id="download-list"></div></details>
+<button id="pixel-permission" type="button" class="secondary" hidden></button>
 <p id="visual-status" hidden></p>
 <details><summary>导出错误日志</summary>
 <p>导出当前任务的脱敏失败记录，便于排查问题。</p>

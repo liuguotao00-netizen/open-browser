@@ -35,7 +35,8 @@ test('scoped pixels and one-shot spatial input use a real masked canvas fixture'
       actions:[{kind:'spatial',frameId:frame.frameId,action}]};
     await call('act',p);await engine.workspaces.get(workspaceId).tail;return call('getOperation',p);
   };
-  const frame=await capture();const png=PNG.sync.read(Buffer.from(frame.data,'base64'));
+  const frame=await capture();
+  const png=PNG.sync.read(Buffer.from(frame.data,'base64'));
   const at=(x,y)=>png.data.readUInt32BE((png.width*y+x)*4);
   assert.equal(at(30,30),0x12ab34ff);
   for(const top of [0,25,50]) for(let y=top+2;y<top+16;y++)for(let x=112;x<178;x++)assert.equal(at(x,y),0x000000ff);
@@ -66,6 +67,13 @@ test('scoped pixels and one-shot spatial input use a real masked canvas fixture'
   const changed=await capture();
   await tab.page.evaluate(()=>{const d=document.querySelector('canvas').getContext('2d');d.fillStyle='#333';d.fillRect(0,0,20,20);});
   assert.equal((await run(changed,action)).error,'stale_visual_frame');
+  await delay(160);
+  const moving = await call('captureVisual',{...params,liveCanvas:true});
+  await tab.page.evaluate(()=>document.querySelector('canvas').getContext('2d').clearRect(0,0,100,100));
+  assert.equal((await run(moving,action)).state,'completed');
+  await delay(160);
+  const outside = await call('captureVisual',{...params,liveCanvas:true});
+  assert.equal((await run(outside,{...action,x:195,y:90})).error,'visual_target_denied');
   const observer=await call('observe',handle);
   const ref=observer.elements.find(e=>e.role==='textbox')?.ref || observer.elements[0]?.ref;
   assert.ok(ref);

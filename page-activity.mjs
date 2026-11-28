@@ -159,7 +159,8 @@ export function pageActivity() {
       } finally { await tab.session.detach().catch(() => {}); }
     },
     update({ workspaceId, pages, mode, activity, controlGeneration }) {
-      const running = new Set((activity.running || [activity.current]).filter(job => mode === 'agent' && job?.state === 'running').map(job => job.pageId));
+      const running = new Set((activity.running || [activity.current]).filter(job => mode === 'agent' && job?.state === 'running' &&
+        job.kind !== 'captureVisual' && (job.kind !== 'act' || (job.stepKind && job.stepKind !== 'spatial'))).map(job => job.pageId));
       for (const [id, tab] of tabs) {
         if (tab.workspaceId !== workspaceId) continue;
         const previous = tab.generation;

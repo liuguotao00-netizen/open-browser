@@ -101,7 +101,10 @@ export function inspectDocument(options = {}) {
       text:label(el)
     }));
     const attachments = rows('a[download]', el => ({label:label(el)}));
-    return {adapter:root.querySelector('.react-flow') ? 'react-flow' : messages.length ? 'chat' : 'unsupported',
+    const adapter = root.querySelector('.react-flow') ? 'react-flow' : messages.length ? 'chat' : 'unsupported';
+    const reason = adapter === 'unsupported' && ([...root.querySelectorAll('canvas')].some(visible)
+      ? 'canvas_without_semantic_adapter' : 'no_supported_markup');
+    return {adapter, ...(reason && {reason}),
       nodes:nodeRows, edges, messages, attachments, truncated};
   }
   const nodes=[],details=[];

@@ -63,7 +63,7 @@ async function linkSkill(root, source) {
 }
 
 export async function installAgentSkillLinks({ source = defaultSkillSource } = {}) {
-  if (process.env.OPEN_BROWSER_AUTO_INSTALL_SKILLS === '0') return { disabled: true, links: [] };
+  if (process.env.NODE_TEST_CONTEXT || process.env.OPEN_BROWSER_AUTO_INSTALL_SKILLS === '0') return { disabled: true, links: [] };
   if (!(await isDirectory(source))) return { disabled: false, links: [], sourceMissing: true };
   const links = [];
   const seen = new Set();

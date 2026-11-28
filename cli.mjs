@@ -14,6 +14,7 @@ const help = `open-browser <method> [< params.json]
   printf '%s\\n' '{"workspaceId":"WORKSPACE_ID","pageId":"PAGE_ID"}' | open-browser observe
   printf '%s\\n' '{"workspaceId":"WORKSPACE_ID","operationId":"finish-UNIQUE-ID","keepPageIds":[]}' | open-browser finishWorkspace
 
+  open-browser --json <method>   # stdout 返回 {result} 或 {error}，失败保留非零退出码
   open-browser session   # 每行读取 {"id":1,"method":"observe","params":{...}}，直到 stdin 关闭
 
   echo '{"name":"网页检查","agentName":"研究助手"}' | node cli.mjs createWorkspace
@@ -88,8 +89,15 @@ async function sessionMain() {
   api.close();
 }
 
+const jsonMode = process.argv[2] === '--json';
+function writeResult(result) {
+  process.stdout.write(JSON.stringify(jsonMode ? {result:result ?? null} : result) + '\n');
+}
+
 async function main() {
-  const [method, ...extra] = process.argv.slice(2);
+  const [method, ...extra] = process.argv.slice(jsonMode ? 3 : 2);
+  if (jsonMode && !agentMethods.includes(method) && !method?.startsWith('admin.'))
+    throw new OpenBrowserError('UNKNOWN_METHOD','--json 需要一个 API 方法名。');
   if (method === 'session') {
     if (extra.length) throw new OpenBrowserError('INVALID_PARAMS', 'session 不接受额外参数。');
     await sessionMain();
@@ -122,18 +130,18 @@ async function main() {
       catch (error) { await admin('revokeClient',{principalId:result.principalId}); throw error; }
       delete result.token;
     }
-    process.stdout.write(JSON.stringify(result) + '\n');
+    writeResult(result);
     return;
   }
   if (!agentMethods.includes(method)) throw new OpenBrowserError('UNKNOWN_METHOD', '未知的方法，请用 --help 查看命令。');
   const api = new OpenBrowserClient({ fallbackName: 'CLI' });
   const params = await readParams();
   const result = method === 'capabilities' ? await api.capabilities() : await api.call(method, params);
-  process.stdout.write(JSON.stringify(result) + '\n');
+  writeResult(result);
 }
 
 main().catch(error => {
-  process.stderr.write(JSON.stringify({ error: {
+  (jsonMode ? process.stdout : process.stderr).write(JSON.stringify({ error: {
     code: error.code ?? 'CLI_ERROR', message: error.message,
     ...(error.nextAction ? { nextAction: error.nextAction } : {}),
   } }) + '\n');

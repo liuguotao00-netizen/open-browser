@@ -70,7 +70,10 @@ function operationView(job) {
 export function workspaceView(ws, includeCredentialRequest = false) {
   const pages = [...ws.pages.values()].map(tab => {
     const origin = allowedPageOrigin(ws, tab);
-    return { workspaceId: ws.id, pageId: tab.id, documentId:tab.documentId, origin: origin || 'null',
+    const synced = !tab.extensionSync || tab.syncedGeneration === ws.generation;
+    const readyForAgent = ws.mode === 'agent' && !ws.finishing && !ws.securityChallenge && !ws.guardLost &&
+      !!origin && synced && !tab.page.isClosed() && !tab.dialog;
+    return { workspaceId: ws.id, pageId: tab.id, readyForAgent, documentId:tab.documentId, origin: origin || 'null',
       ...(tab.openerPageId && {openerPageId:tab.openerPageId,openedByOperationId:tab.openedByOperationId}),
       ownership:ws.singleTab ? 'user' : tab.createdByAgent ? 'agent' : 'user',
       syncState:!tab.extensionSync ? 'not_required' : tab.syncedGeneration === ws.generation ? 'synced' : 'sync_pending',

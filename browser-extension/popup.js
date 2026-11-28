@@ -51,17 +51,25 @@ function clearToken() {
   el('adopt-token').value = '';
   el('adopt-result').hidden = true;
 }
-el('adopt-task').onchange = () => { clearToken(); el('adopt').disabled = !el('adopt-task').value; };
-el('adopt').onclick = () => perform(async () => {
-  clearToken();
-  const {id:targetId, origin} = ordinaryTarget;
-  const reply = await call('offerCurrentTab',{workspaceId:el('adopt-task').value, tabId:popupTabId,
-    targetId, origin, accountAlias:el('adopt-alias').value.trim()});
-  el('adopt-token').value = JSON.stringify({workspaceId:reply.workspaceId,adoptionToken:reply.adoptionToken});
-  el('adopt-result').hidden = false;
-  el('adopt-token').select();
-  tokenTimer = setTimeout(clearToken, Math.max(0, reply.expiresAt - Date.now()));
-});
+el('adopt-task').onchange = () => { clearToken(); el('adopt-manual').disabled = el('adopt').disabled = !el('adopt-task').value; };
+function authorizeTab(bindOnApproval) {
+  return perform(async () => {
+    clearToken();
+    const {id:targetId, origin} = ordinaryTarget;
+    const reply = await call('offerCurrentTab',{workspaceId:el('adopt-task').value, tabId:popupTabId,
+      targetId, origin, bindOnApproval, resumeOnRestart:el('resume-tab').checked, accountAlias:el('adopt-alias').value.trim()});
+    if (bindOnApproval && reply.pageId) {
+      notify('已将此页交给所选任务');
+      return;
+    }
+    el('adopt-token').value = JSON.stringify({workspaceId:reply.workspaceId,adoptionToken:reply.adoptionToken});
+    el('adopt-result').hidden = false;
+    el('adopt-token').select();
+    tokenTimer = setTimeout(clearToken, Math.max(0, reply.expiresAt - Date.now()));
+  });
+}
+el('adopt').onclick = () => authorizeTab(true);
+el('adopt-manual').onclick = () => authorizeTab(false);
 
 let deliveryKey = '', finishId;
 function renderDelivery(w) {
@@ -192,7 +200,7 @@ async function sync() {
       const chooser = el('adopt-task');
       options(chooser, tasks.map(w => [w.workspaceId, workspaceTitle(w) + ' · ' + w.workspaceId.slice(0,8)]),
         tasks.some(w => w.workspaceId === chooser.value) ? chooser.value : tasks.length === 1 ? tasks[0].workspaceId : '');
-      el('adopt').disabled = !chooser.value;
+      el('adopt-manual').disabled = el('adopt').disabled = !chooser.value;
       return;
     }
     const list = contextTab ? (selected ? [await call('getWorkspace', {workspaceId: selected })] : []) : await call('listWorkspaces');
@@ -212,7 +220,7 @@ async function sync() {
     options(el('workspaces'), entries, selected);
     const w = contextTab ? list[0] || null : selected ? await call('getWorkspace', { workspaceId: selected }) : null;
     const [captureReply, downloads, uploads] = w ? await Promise.all([
-      call('visualStatus',{workspaceId:selected}).catch(()=>({})),
+      call('visualStatus',{workspaceId:selected,pageId:selectedTab}).catch(()=>({})),
       call('listDownloads',{workspaceId:selected}),
       call('listUploads',{workspaceId:selected}),
     ]) : [{}, [], []];
@@ -226,6 +234,17 @@ async function sync() {
         return button;
       }));
       renderDownloads(downloads);
+      const permission = captureReply.pagePermission;
+      const button = el('pixel-permission');
+      const pageId = selectedTab;
+      button.hidden = !permission;
+      if (permission) {
+        button.textContent = (permission.allow ? '撤销本任务截图授权 · ' : '允许本任务截图 · ') + permission.origin;
+        button.onclick = () => perform(() => call('setPagePixelPermission',{
+          workspaceId:w.workspaceId, pageId, documentId:permission.documentId, controlGeneration:w.controlGeneration,
+          origin:permission.origin, allow:!permission.allow
+        }));
+      }
       const status=el('visual-status');
       status.hidden=!capture;
       if(capture) status.textContent='最近画面采集 · '+capture.principalId+' · '+capture.origin+' · ('+

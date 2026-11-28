@@ -111,7 +111,7 @@ async function seedProfile(profileDir) {
   finally { await rm(temporary, { force: true }); }
 }
 
-export async function launchChromiumShell({ profileDir = defaultProfile, headless = false, netLogPath } = {}) {
+export async function launchChromiumShell({ profileDir = defaultProfile, headless = false, netLogPath, restoreSession = false } = {}) {
   // A locally compiled Dev engine uses an ephemeral profile. It has a distinct
   // executable identity and must never open an installed user's Keychain/profile.
   const customEngine = isDevelopmentBuild && process.env.OPEN_BROWSER_DEV_CHROMIUM;
@@ -134,7 +134,7 @@ export async function launchChromiumShell({ profileDir = defaultProfile, headles
       // the first visible tab is redirected to the open-browser cockpit.
       ignoreDefaultArgs: ['--disable-extensions', '--disable-popup-blocking',
         ...(!customEngine ? ['--use-mock-keychain', '--password-store=basic'] : [])],
-      args: [...chromiumPrivacyArgs(), '--load-extension=' + extensionDir, '--window-size=1240,860',
+      args: [...chromiumPrivacyArgs(), ...(restoreSession ? ['--restore-last-session'] : []), '--load-extension=' + extensionDir, '--window-size=1240,860',
         ...(process.platform === 'linux' ? ['--class=open-browser', '--name=open-browser'] : []),
         ...(netLogPath ? ['--log-net-log=' + netLogPath, '--net-log-capture-mode=Default'] : [])],
     });

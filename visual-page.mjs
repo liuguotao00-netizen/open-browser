@@ -51,12 +51,15 @@ async function measure(session, contextId, guarded=false) {
     }
     if(privateNode || sensitive.has(doc.nodes.parentIndex[i])) sensitive.add(i);
   }
-  const masks=[],layout=[],hiddenNodes=new Set();
+  const masks=[],layout=[],hiddenNodes=new Set(), canvases=[];
   let complexPaint=false;
   for(let j=0;j<doc.layout.nodeIndex.length;j++) {
     const node = doc.layout.nodeIndex[j], b = doc.layout.bounds[j];
     const [visibility,filter,reflection,backdrop,opacity] = doc.layout.styles[j].map(k=>strings[k]);
     if(opacity==='0') hiddenNodes.add(node);
+    if (strings[doc.nodes.nodeName[node]] === 'CANVAS' && b[2] > 0 && b[3] > 0 &&
+        visibility === 'visible' && opacity !== '0' && !sensitive.has(node))
+      canvases.push(doc.nodes.backendNodeId[node]);
     layout.push([doc.nodes.backendNodeId[node],b,doc.layout.paintOrders[j],visibility]);
     if ([filter,reflection,backdrop].some(v=>v && v!=='none')) complexPaint=true;
     if(sensitive.has(node)) masks.push({x:b[0]/viewport.zoom-viewport.scrollX-2,y:b[1]/viewport.zoom-viewport.scrollY-2,
@@ -73,7 +76,7 @@ async function measure(session, contextId, guarded=false) {
   if(masks.length && complexPaint) fail('visual_redaction_unavailable');
   const protectedNodes=new Set([...sensitive].map(i=>doc.nodes.backendNodeId[i]));
   const hosts=[...new Set([...shadowHosts].map(i=>strings[doc.nodes.nodeName[i]].toLowerCase()))];
-  return {viewport,masks,protectedNodes,hosts,signature:hash(JSON.stringify([viewport,layout,masks]))};
+  return {viewport,masks,protectedNodes,hosts,canvases,signature:hash(JSON.stringify([viewport,layout,masks]))};
 }
 
 // Read the current compositor surface. CDP's screenshot clip can temporarily
@@ -182,6 +185,10 @@ export class VisualPages {
     return {principalId,origin,allow};
   }
 
+  hasPermission(ws, principalId, origin) {
+    return this.permissions.get(ws)?.has(JSON.stringify([principalId,origin])) ?? false;
+  }
+
   authority(ws,tab,actor,mode) {
     if(!this.enabled) fail('visual_disabled');
     if(ws.mode!==mode || ws.finishing) fail('stale_control');
@@ -204,6 +211,7 @@ export class VisualPages {
       const contextId=await isolatedContext(session);
       const initial=await measure(session,contextId);
       const v=initial.viewport;
+      if (params.liveCanvas && initial.canvases.length !== 1) fail('visual_canvas_ambiguous');
       let region=params.region;
       if(params.ref!==undefined) {
         const handle=tab.refs.get(params.ref);
@@ -222,7 +230,7 @@ export class VisualPages {
       const frameId=randomUUID();
       this.frames.set(tab,{...auth,actor,mode,clip,frameId,expires:Date.now()+frameLifetime,signature:initial.signature,
         // Retain only a digest, so changed paint on canvas is detected without saving its pixels.
-        pixelDigest:hash(pixels)});
+        pixelDigest:hash(pixels), canvasId:params.liveCanvas ? initial.canvases[0] : null});
       return {workspaceId:ws.id,pageId:tab.id,frameId,documentId:auth.documentId,controlGeneration:auth.controlGeneration,
         origin:auth.origin,mimeType:'image/png',data:pixels.toString('base64'),clip,viewport:{width:v.width,height:v.height},
         pixelWidth:clip.width,pixelHeight:clip.height,scale:v.scale,zoom:v.zoom,deviceScaleFactor:v.deviceScaleFactor};
@@ -252,9 +260,11 @@ export class VisualPages {
       const executionContextId=await isolatedContext(session);
       const layout=await measure(session,executionContextId);
       if(layout.signature!==frame.signature) fail('stale_visual_frame');
-      const pixels=await maskedCapture(session,executionContextId,frame.clip,layout);
-      if(hash(pixels)!==frame.pixelDigest || (await measure(session,executionContextId)).signature!==layout.signature)
-        fail('stale_visual_frame');
+      if (!frame.canvasId) {
+        const pixels=await maskedCapture(session,executionContextId,frame.clip,layout);
+        if(hash(pixels)!==frame.pixelDigest || (await measure(session,executionContextId)).signature!==layout.signature)
+          fail('stale_visual_frame');
+      }
       async function point(x,y,verifyFocus=false) {
         check();
         if(!inRect(x,y,frame.clip) || layout.masks.some(m=>inRect(x,y,m))) fail('visual_target_denied');
@@ -269,7 +279,7 @@ export class VisualPages {
         const {result}=await session.send('Runtime.evaluate',{expression,contextId:executionContextId});
         if(!result.objectId) fail('visual_target_denied');
         const {node}=await session.send('DOM.describeNode',{objectId:result.objectId});
-        if(!node.backendNodeId || layout.protectedNodes.has(node.backendNodeId)) fail('visual_target_denied');
+        if(!node.backendNodeId || (frame.canvasId && frame.canvasId !== node.backendNodeId) || layout.protectedNodes.has(node.backendNodeId)) fail('visual_target_denied');
         check();
       }
       await point(action.x,action.y,['key','text'].includes(action.type));

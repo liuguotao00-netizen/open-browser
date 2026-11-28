@@ -175,7 +175,7 @@ async function printSkillGuide(root) {
 export async function invoke({ node, root, args, input, start = startLocalBrowser }) {
   const first = await run(node, root, args, input);
   if (first.code === 0) return first;
-  const errorCode = parseErrorCode(first.stderr);
+  const errorCode = parseErrorCode(args[0] === '--json' ? first.stdout : first.stderr);
   if (!['SERVICE_UNAVAILABLE', 'not_ready'].includes(errorCode) || process.env.OPEN_BROWSER_AUTOSTART === '0') return first;
   if (errorCode === 'SERVICE_UNAVAILABLE') {
     try { await start(root); } catch { return first; }

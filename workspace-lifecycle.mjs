@@ -83,6 +83,7 @@ export async function finish(service, ws, {operationId, keepPageIds, controlGene
         service.store.save(ws.owner, ws.id, digest, receipt);
       }
       if (!service.sharedContext && !receipt.keptPageIds.length) await ws.context.close();
+      service.store.event(ws.owner, ws.id, 'workspace_end', 'finished');
       ws.mode = 'closed';
       ws.credentials.clear();
       ws.credentialRequests.clear();
@@ -118,7 +119,8 @@ export async function finish(service, ws, {operationId, keepPageIds, controlGene
 export async function handOff(service, ws, pageId, focus = true, expectedGeneration) {
   if (expectedGeneration !== undefined && expectedGeneration !== ws.generation) fail('stale_control');
   if (ws.returning) fail('control_transition');
-  if (ws.handoff) return ws.handoff;
+  const hasDialog = () => [...ws.pages.values()].some(page => page.dialog);
+  if (ws.handoff) return hasDialog() ? workspaceView(ws) : ws.handoff;
   if (ws.mode === 'human') return workspaceView(ws);
   const tab = pageId ? service.tab(ws, pageId) : [...ws.pages.values()].at(-1);
   ws.mode = 'transferring';
@@ -147,6 +149,12 @@ export async function handOff(service, ws, pageId, focus = true, expectedGenerat
     await refreshControlGroups(service, ws);
     return workspaceView(ws);
   })().finally(() => { ws.handoff = null; });
+  // A native dialog suspends the dispatched action. Let the desktop answer it
+  // while ownership is transferring, then finish draining before enabling input.
+  if (hasDialog()) {
+    ws.handoff.catch(() => {});
+    return workspaceView(ws);
+  }
   return ws.handoff;
 }
 
@@ -169,6 +177,12 @@ async function refreshControlGroups(service, ws) {
 export async function returnToAgent(service, ws, expectedGeneration) {
   if (expectedGeneration !== undefined && expectedGeneration !== ws.generation) fail('stale_control');
   if (ws.returning) return ws.returning;
+  if (ws.handoff && ws.mode === 'transferring') {
+    if ([...ws.pages.values()].some(tab => tab.dialog)) fail('control_transition');
+    await ws.handoff;
+    if (expectedGeneration !== undefined && expectedGeneration !== ws.generation) fail('stale_control');
+    if (ws.returning) return ws.returning;
+  }
   if (ws.mode !== 'human') fail('not_in_human_control');
   ws.mode = 'transferring';
   service.store.event(ws.owner, ws.id, 'control', ws.mode);
@@ -209,7 +223,8 @@ export async function returnToAgent(service, ws, expectedGeneration) {
   return ws.returning;
 }
 
-export async function close(service, ws) {
+export async function close(service, ws, reason = 'explicit_close') {
+  service.store.event(ws.owner, ws.id, 'workspace_end', reason);
   ws.offer?.revoke();
   for (const tab of ws.pages.values()) discardDialog(tab);
   ws.mode = 'closed';

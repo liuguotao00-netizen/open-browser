@@ -4,7 +4,7 @@ import { refreshTitle } from './desktop-page.mjs';
 
 // Only the packaged extension supplies a target ID. Agent clients receive an
 // expiring capability scoped to one workspace and never enumerate ordinary tabs.
-export async function offerTab(service, ws, {targetId, origin, accountAlias}) {
+export async function offerTab(service, ws, {targetId, origin, accountAlias, resumeOnRestart = false}) {
   if (!service.sharedContext || service.actors.getStore() !== 'desktop') fail('forbidden');
   if (ws.everRegistered || ws.pending || ws.mode !== 'agent') fail('adoption_requires_empty_workspace');
   if (webOrigin(origin) !== origin || typeof targetId !== 'string' ||
@@ -37,7 +37,7 @@ export async function offerTab(service, ws, {targetId, origin, accountAlias}) {
     const timer = setTimeout(revoke, 120_000).unref();
     candidate.on('framenavigated', navigated);
     candidate.once('close', revoke);
-    ws.offer = {revoke, page:candidate, origin, token, targetId, accountAlias, expiresAt:Date.now() + 120_000};
+    ws.offer = {revoke, resumeOnRestart, page:candidate, origin, token, targetId, accountAlias, expiresAt:Date.now() + 120_000};
     return {adoptionToken:token, workspaceId:ws.id, expiresAt:ws.offer.expiresAt};
   }
   fail('adoption_page_changed');
@@ -55,7 +55,8 @@ export async function adoptTab(service, ws, params) {
   ws.origins = new Set([offer.origin]);
   ws.resourceOrigins.clear();
   ws.accountAlias = offer.accountAlias;
-  const tab = service.register(ws, offer.page);
+  ws.resumeOnRestart = offer.resumeOnRestart === true;
+  const tab = service.register(ws, offer.page, offer.restoredPageId);
   tab.targetId = offer.targetId;
   tab.createdByAgent = false;
   // Bind before yielding so a concurrent redemption cannot claim this page.
@@ -68,6 +69,7 @@ export async function adoptTab(service, ws, params) {
     await refreshTitle(ws, tab);
     service.requireControl(ws, ws.generation);
     if (offer.page.isClosed() || URL.parse(offer.page.url())?.origin !== offer.origin) fail('adoption_page_changed');
+    service.store.event(ws.owner, ws.id, 'page_bound', 'managed', null, null, {pageId:tab.id, resourceId:tab.id});
     return {workspaceId:ws.id, pageId:tab.id};
   }, {kind:'adoptCurrentTab', pageId:tab.id}).catch(async error => {
     // A concurrent takeover/close owns the release sequence.

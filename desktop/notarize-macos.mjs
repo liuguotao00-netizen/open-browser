@@ -138,9 +138,10 @@ async function main() {
   function submitAndStaple(archive, target) {
     const prefix = notarytool === '/usr/bin/xcrun' ? ['notarytool'] : [];
     const args = [...prefix, 'submit', archive, '--wait', '--output-format', 'json', ...credentials];
+    if (process.env.OPEN_BROWSER_NOTARY_S3_ACCELERATION === '0') args.push('--no-s3-acceleration');
     let result;
     try {
-      result = JSON.parse(execFileSync(notarytool, args, { encoding: 'utf8' }));
+      result = JSON.parse(execFileSync(notarytool, args, { encoding: 'utf8', stdio:['ignore','pipe','pipe'] }));
     } catch {
       throw new Error('Apple 公证提交失败：' + path.basename(archive));
     }

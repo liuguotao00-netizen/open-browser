@@ -102,6 +102,21 @@ async function consumeClickProbe(handle, probeId, expectedClicks) {
   } catch { return false; }
 }
 
+// Report only geometry and a small vocabulary of roles from the target frame.
+function inspectObstruction(target) {
+  const rect = target.getBoundingClientRect();
+  const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
+  const blocked = hit && hit !== target && !target.contains(hit);
+  const element = blocked && ['button','div','dialog','section','aside','iframe'].includes(hit.localName)
+    ? hit.localName : blocked ? 'other' : 'unknown';
+  const dialog = blocked && hit.closest('dialog,[role="dialog"],[role="alertdialog"],[aria-modal="true"]');
+  const bounds = r => ({x:r.x,y:r.y,width:r.width,height:r.height});
+  return {targetBounds:bounds(rect), element, inDialog:!!dialog,
+    cause:dialog ? 'foreground_dialog' : blocked ? 'element_intercepts_pointer' : 'unknown',
+    nextAction:dialog ? 'inspect_dialog' : 'observe_target',
+    ...(dialog && {dialogBounds:bounds(dialog.getBoundingClientRect())})};
+}
+
 async function waitActionable(service, ws, tab, op, el, kind, documentId, generation) {
   if (op.receipt.phase !== 'actionability') {
     op.receipt.phase = 'actionability';
@@ -109,6 +124,7 @@ async function waitActionable(service, ws, tab, op, el, kind, documentId, genera
     service.notify(ws);
   }
   const deadline = Math.min(Date.now() + 5000, op.deadline ?? Infinity);
+  let obscured = false;
   while (!op.cancel) {
     ensureBudget(op);
     service.requireControl(ws, generation);
@@ -119,15 +135,17 @@ async function waitActionable(service, ws, tab, op, el, kind, documentId, genera
       // one Playwright call. Avoid separate visibility and enabled RPCs for the
       // common pointer path.
       try {
-        if (kind === 'hover') await el.hover({ trial: true, timeout: Math.max(1, deadline - Date.now()) });
-        else await el.click({ trial: true, timeout: Math.max(1, deadline - Date.now()) });
+        // Bound each trial so a human takeover can drain a blocked click promptly.
+        const timeout = Math.max(1, Math.min(350, deadline - Date.now()));
+        if (kind === 'hover') await el.hover({trial:true, timeout});
+        else await el.click({trial:true, timeout});
         return;
       } catch (error) {
         if (error.name !== 'TimeoutError') throw error;
         if (!await el.evaluate(node => node.isConnected).catch(() => false)) fail('stale_ref');
         if (op.cancel) fail('operation_cancelled');
-        if (Date.now() >= deadline)
-          fail(error.message.includes('intercepts pointer events') ? 'target_obscured' : 'target_not_actionable');
+        if (error.message.includes('intercepts pointer events')) obscured = true;
+        if (Date.now() >= deadline) fail(obscured ? 'target_obscured' : 'target_not_actionable');
         await delay(40, undefined, {signal:op.controller.signal});
         continue;
       }
@@ -337,7 +355,14 @@ export async function perform(service, ws, tab, { documentId, controlGeneration,
         }
       }
     } catch (error) {
-      if (!op.dispatched) throw error;
+      if (!op.dispatched) {
+        if (error.code === 'target_obscured' && tab.documentId === documentId && ws.generation === controlGeneration) {
+          const obstruction = await el.evaluate(inspectObstruction).catch(() => null);
+          if (obstruction) tab.actionObstruction = {operationId:receipt.operationId, documentId, controlGeneration,
+            origin, obstruction:{...obstruction,inputGuard:ws.inputGuardMode || 'unavailable'}};
+        }
+        throw error;
+      }
       if (clickProbe && !tab.dialog && await consumeClickProbe(el, clickProbe, action.kind === 'doubleClick' ? 2 : 1)) {
         receipt.completedSteps++;
         op.dispatched = false;

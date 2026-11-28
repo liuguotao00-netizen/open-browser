@@ -1,5 +1,6 @@
 import { limits } from './api-contract.mjs';
 import path from 'node:path';
+import { rememberApprovedTabs, restoreApprovedTabs } from './tab-recovery.mjs';
 import { AccessRegistry } from './access-registry.mjs';
 import http from 'node:http';
 import net from 'node:net';
@@ -159,7 +160,10 @@ export async function startApplication({ headless = false, mode = 'service', onS
       server.closeAllConnections();
       try {
         if (studio) await studio.close();
-        if (engine) await engine.shutdown();
+        if (engine) {
+          try { if (sharedContext) await rememberApprovedTabs(engine, registry); }
+          finally { await engine.shutdown(); }
+        }
       } finally {
         await sharedContext?.close().catch(() => {});
         await browser?.close().catch(() => {});
@@ -175,12 +179,14 @@ export async function startApplication({ headless = false, mode = 'service', onS
     if (mode === 'chromium') {
       const { launchChromiumShell } = await import('./chromium-shell.mjs');
       const { chromiumHost } = await import('./chromium-host.mjs');
-      sharedContext = await launchChromiumShell({ headless, netLogPath:chromiumNetLog });
+      const restoreSession = !!registry.db.prepare('SELECT 1 FROM resumable_tabs WHERE expires>? LIMIT 1').get(Date.now());
+      const launch = () => launchChromiumShell({headless,netLogPath:chromiumNetLog,restoreSession});
+      sharedContext = await launch();
       try { shell = await chromiumHost(sharedContext); }
       catch (error) {
         if (error.code !== 'extension_reload') throw error;
         await sharedContext.close();
-        sharedContext = await launchChromiumShell({ headless, netLogPath:chromiumNetLog });
+        sharedContext = await launch();
         shell = await chromiumHost(sharedContext);
       }
       browser = sharedContext.browser();
@@ -189,6 +195,7 @@ export async function startApplication({ headless = false, mode = 'service', onS
     }
     engine = new BrowserService(browser, { concurrency: 4, sharedContext, readOnlyObserver, journalPath: path.join(stateDir, 'open-browser-receipts.sqlite'), releaseTab: shell?.releaseTab, setInputGuard: shell?.setInputGuard, withAgentInput: shell?.withAgentInput, inputGuardMode: shell?.inputGuardMode, groupTab: shell?.groupTab, onActivity: shell?.onActivity,
       onActionTarget: shell?.onActionTarget });
+    if (sharedContext) await restoreApprovedTabs(engine, registry);
     const call = async (method, params = {}) => {
       if (method === 'createWorkspace') return registry.call(engine, 'local', method, params);
       if (method === 'listWorkspaces') {
@@ -211,9 +218,16 @@ export async function startApplication({ headless = false, mode = 'service', onS
       if (!ready) throw Object.assign(new Error('not_ready'), { code: 'not_ready' });
       switch (method) {
         case 'listWorkspaces': return call(method, params);
-        case 'offerCurrentTab':
+        case 'offerCurrentTab': {
           if (registry.hasDelegates(params.workspaceId)) throw Object.assign(new Error(), {code:'adoption_requires_private_workspace'});
-          return call(method, params);
+          const offer = await call(method, params);
+          if (params.bindOnApproval !== true) return offer;
+          const owner = registry.owner(offer.workspaceId);
+          if (!owner) throw Object.assign(new Error(), {code:'workspace_not_found'});
+          return registry.call(engine, owner, 'adoptCurrentTab', {
+            workspaceId:offer.workspaceId, adoptionToken:offer.adoptionToken
+          });
+        }
         case 'listAgentHistory': return registry.listHistory(engine, 'local', params);
         case 'getWorkspace': return call(method, params);
         default: return call(method, params);

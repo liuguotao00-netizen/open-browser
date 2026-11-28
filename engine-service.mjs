@@ -94,7 +94,7 @@ export class BrowserService {
       for (const ws of this.workspaces.values()) {
         if (ws.mode === 'agent' && !ws.pending && !ws.finishing && ws.lastActiveAt <= cutoff &&
             !ws.credentialRequests.size && ![...ws.pages.values()].some(tab => tab.needsSubmissionReview))
-          void closeWorkspace(this, ws).catch(() => {});
+          void closeWorkspace(this, ws, 'idle_timeout').catch(() => {});
       }
     }, Math.min(60_000, idleTimeoutMs)).unref();
   }
@@ -185,13 +185,18 @@ export class BrowserService {
       const {records, nextObjectCursor} = this.store.recoveryObjects(clientId, params.workspaceId, params.objectsAfter, params.limit);
       if (!ws && !records.length && !operations.length && !this.store.events(clientId,params.workspaceId,0,1).events.length)
         fail('workspace_not_found');
-      const pages = records.filter(row => row.kind === 'page').map(({id, disposition}) => ({
-        pageId:id, ...(disposition && {lastDisposition:disposition}), next: ws?.pages.has(id) ? 'observe' : 'handle_unavailable',
-        pageAvailability:ws ? (ws.pages.has(id) ? 'managed' : 'closed') : 'unregistered',
-        nextAction:ws?.pages.has(id) ? (ws.mode === 'agent' ? 'reattachPage' : 'wait_for_agent_control') : 'request_tab_selection'
-      }));
+      const closeReason = !ws ? this.store.closeReason(clientId, params.workspaceId) : undefined;
+      const pages = records.filter(row => row.kind === 'page').map(({id, disposition, origin}) => {
+        const managed = ws?.pages.has(id);
+        return {pageId:id, ...(origin && {origin}), ...(disposition && {lastDisposition:disposition}),
+          next:managed ? 'observe' : 'handle_unavailable',
+          pageAvailability:ws ? (managed ? 'managed' : 'closed') : disposition === 'closed' ? 'closed' : 'unregistered',
+          nextAction:managed ? (ws.mode === 'agent' ? 'reattachPage' : 'wait_for_agent_control') : 'request_tab_selection'
+        };
+      });
       return {
         workspaceId:params.workspaceId, mode:ws?.mode ?? 'unavailable', pages,
+        ...(!ws && {closeReason}),
         deliveries:records.filter(row => row.kind === 'download').map(row => ({downloadId:row.id})),
         outputs:records.filter(row => row.kind === 'output').map(row => ({outputId:row.id})),
         operations:operations.map(receipt => ({...receipt, next:
@@ -242,6 +247,14 @@ export class BrowserService {
         for (const row of [...data.nodes, ...data.edges, ...data.messages, ...data.attachments]) {
           for (const field of ['id','label','text','source','target']) if (field in row) row[field] = redact(ws, row[field]);
         }
+        if (data.adapter === 'unsupported') {
+          let visualStatus = 'available';
+          try { this.visual.authority(ws, tab, this.actors.getStore(), 'agent'); }
+          catch (error) { visualStatus = error.code; }
+          data.fallback = {dom:'observe', visualStatus, ...(visualStatus === 'available' && {visual:'captureVisual'}),
+            ...(visualStatus === 'pixel_permission_required' && {grant:this.sharedContext && ws.owner === this.actors.getStore()
+              ? 'extension_pixel_permission' : 'admin.setPixelPermission', origin})};
+        }
         const snapshotVersion = createHash('sha256').update(JSON.stringify([documentId,controlGeneration,data])).digest('hex');
         return {workspaceId:ws.id,pageId:tab.id,documentId,controlGeneration,snapshotVersion,...data};
       }, {kind:'canvasSnapshot', pageId:params.pageId});
@@ -257,11 +270,7 @@ export class BrowserService {
             ws.controlWaiters.add(resume);
           });
         }
-        return this.enqueue(ws, async () => {
-          const tab = this.tab(ws, params.pageId);
-          if (this.groupTab && tab.syncedGeneration !== ws.generation) await this.syncTab(ws, tab);
-          return this.observe(ws, tab);
-        }, {kind:'observe', pageId:params.pageId});
+        return this.refreshBoundPage(ws, params.pageId);
       }
       case 'listUploads': return ws.uploads.list();
       case 'grantUpload': {
@@ -291,7 +300,21 @@ export class BrowserService {
           this.store.remember(ws.owner, ws.id, 'output', result.output.id);
           return result;
         }
-      case 'visualStatus': return {lastCapture:ws.lastVisualCapture || null};
+      case 'visualStatus': {
+        const tab = ws.pages.get(params.pageId);
+        const origin = tab && allowedPageOrigin(ws, tab);
+        return {lastCapture:ws.lastVisualCapture || null, ...(origin && this.visual.enabled && {
+          pagePermission:{origin, allow:this.visual.hasPermission(ws, ws.owner, origin), documentId:tab.documentId}
+        })};
+      }
+      case 'setPagePixelPermission': {
+        if (this.actors.getStore() !== 'desktop') fail('forbidden');
+        const tab = this.tab(ws, params.pageId);
+        if (ws.generation !== params.controlGeneration) fail('stale_control');
+        if (tab.documentId !== params.documentId) fail('stale_document');
+        if (requirePageOrigin(ws, tab) !== params.origin) fail('origin_denied');
+        return this.visual.permission(ws, {principalId:ws.owner, origin:params.origin, allow:params.allow});
+      }
       case 'grantOrigin': {
         if (ws.singleTab) fail('single_tab_scope');
         if (params.controlGeneration !== ws.generation || !['agent', 'human'].includes(ws.mode)) fail('stale_control');
@@ -374,13 +397,23 @@ export class BrowserService {
           if (op.receipt.state === 'queued') op.receipt.state = 'cancelled';
           this.notify(ws);
         }
-        return this.receiptView(ws, op);
+        return this.waitReceipt(ws, op, params.waitMs);
       }
       case 'handOff':
       case 'takeControl': return this.handOff(ws, params.pageId, true, params.controlGeneration);
-      case 'returnToAgent':
+      case 'returnToAgent': {
         if (params.pageId !== undefined) this.tab(ws, params.pageId);
-        return this.returnToAgent(ws, params.controlGeneration);
+        const state = await this.returnToAgent(ws, params.controlGeneration);
+        if (params.pageId === undefined) return state;
+        try {
+          const observation = await this.refreshBoundPage(ws, params.pageId);
+          return {...workspaceView(ws), observation};
+        } catch (error) {
+          // Control already changed. Report a page-specific failure separately
+          // so the caller can recover without replaying the handoff.
+          return {...workspaceView(ws), pageError:{pageId:params.pageId,code:publicError(error)}};
+        }
+      }
       case 'closeWorkspace':
         if (ws.mode !== 'agent') fail('workspace_under_user_control');
         await closeWorkspace(this, ws);
@@ -389,7 +422,7 @@ export class BrowserService {
     }
   }
 
-  async create({ profileId, name = '', agentName = 'Agent', allowedOrigins = [], resourceOrigins = [], networkMode = 'strict' }, owner) {
+  async create({ profileId, name = '', agentName = 'Agent', allowedOrigins = [], resourceOrigins = [], networkMode = 'strict' }, owner, workspaceId = randomUUID()) {
     if (profileId !== undefined && profileId !== serviceProfileId) fail('profile_mismatch');
     if (typeof name !== 'string' || !name.trim()) fail('task_name_required');
     if (name.length > 120 || !Array.isArray(allowedOrigins)
@@ -405,7 +438,7 @@ export class BrowserService {
     const { context, browserContextId } = this.sharedContext
       ? { context: this.sharedContext } : await this.allocateContext();
     try {
-      const ws = { id: randomUUID(), owner, name, agentName: displayName, context, browserContextId, origins, networkMode, mode: 'agent',
+      const ws = { id: workspaceId, owner, name, agentName: displayName, context, browserContextId, origins, networkMode, mode: 'agent',
         resourceOrigins: resources, blockedOrigins: new Map(), inputGuardMode: this.inputGuardMode || (this.sharedContext ? 'unavailable' : 'not_required'), generation: randomUUID(), control: new AbortController(), pages: new Map(), operations: new Map(), credentials: new Map(),
         tail: Promise.resolve(), lanes: new Map(), pending: 0, handoff: null, lastActiveAt: Date.now(),
         inputTail: Promise.resolve(), inputPending: 0,
@@ -441,7 +474,7 @@ export class BrowserService {
     } catch (error) {
       // A takeover can happen while the first page is being opened. The
       // workspace and any opened tab then belong to the person taking control.
-      if (ws.mode === 'agent' && !ws.finishing) await closeWorkspace(this, ws).catch(() => {});
+      if (ws.mode === 'agent' && !ws.finishing) await closeWorkspace(this, ws, 'open_failed').catch(() => {});
       throw error;
     }
   }
@@ -469,6 +502,15 @@ export class BrowserService {
 
   routeWorkspace(target, ws) { return routeWorkspace(target, ws, !!this.sharedContext); }
 
+  refreshBoundPage(ws, pageId) {
+    return this.enqueue(ws, async () => {
+      const tab = this.tab(ws, pageId);
+      if (this.groupTab && tab.syncedGeneration !== ws.generation) await this.syncTab(ws, tab);
+      if (tab.dialog) fail('dialog_pending');
+      return this.observe(ws, tab);
+    }, {kind:'observe', pageId});
+  }
+
   async syncTab(ws, tab) {
     if (!this.groupTab) return;
     const generation = ws.generation;
@@ -482,15 +524,15 @@ export class BrowserService {
     }
   }
 
-  register(ws, page) {
+  register(ws, page, pageId = randomUUID()) {
     ws.everRegistered = true;
     const existing = [...ws.pages.values()].find(tab => tab.page === page);
     if (existing) return existing;
-    const tab = { id: randomUUID(), page, documentId: randomUUID(), refs:new Map(), frameRefs:new Map(), frameDocuments:new WeakMap(), frameIds:new WeakMap(), cursors:new Map(), frameRevision:0, title: '',
+    const tab = { id: pageId, page, documentId: randomUUID(), refs:new Map(), frameRefs:new Map(), frameDocuments:new WeakMap(), frameIds:new WeakMap(), cursors:new Map(), frameRevision:0, title: '',
       heldKeys: new Set(), heldButtons: new Set() };
     tab.extensionSync = !!this.groupTab;
     ws.securityChallenge = null;
-    this.store.remember(ws.owner, ws.id, 'page', tab.id);
+    this.store.remember(ws.owner, ws.id, 'page', tab.id, {origin: ws.singleTab ? allowedPageOrigin(ws, tab) : null});
     ws.pages.set(tab.id, tab);
     const releaseDialogs = attachDialogs(ws,tab,()=>{
       const info=tab.dialog.info;
@@ -1002,7 +1044,7 @@ export class BrowserService {
 
   async observeAndAct(ws, params) {
     const tab = this.tab(ws, params.pageId);
-    const { workspaceId, pageId, operationId, actions, timeoutMs, observeAfter,
+    const { workspaceId, pageId, operationId, actions, timeoutMs, observeAfter, waitMs,
       documentId, controlGeneration, ...observeParams } = params;
     if (workspaceId !== ws.id || documentId !== undefined || controlGeneration !== undefined)
       fail('invalid_params');
@@ -1011,7 +1053,8 @@ export class BrowserService {
     const receipt = this.act(ws, { workspaceId: ws.id, pageId: tab.id, operationId,
       documentId: observation.documentId, controlGeneration: observation.controlGeneration,
       actions, timeoutMs, observeAfter });
-    return { observation, receipt };
+    const op = ws.operations.get(operationId);
+    return { observation, receipt:waitMs && op ? await this.waitReceipt(ws, op, waitMs) : receipt };
   }
 
   actionDigest(params) {
@@ -1094,7 +1137,7 @@ export class BrowserService {
     const run = this.enqueue(ws, () => params[workflowOrigin] ? performWorkflow(this,ws,tab,params,op,fail) :
       perform(this,ws,tab,params,op), op);
     ws.operations.set(operationId, op);
-    run.catch(error => {
+    op.settled = run.catch(error => {
       if (['queued','running'].includes(receipt.state)) {
         receipt.state = op.cancel ? 'cancelled' : 'failed';
         receipt.phase = receipt.state;
@@ -1104,9 +1147,23 @@ export class BrowserService {
     return { ...receipt };
   }
 
+  async waitReceipt(ws, op, waitMs) {
+    if (waitMs && op.settled && ['queued','running'].includes(op.receipt.state)) {
+      let timer;
+      try {
+        await Promise.race([op.settled, new Promise(resolve => { timer = setTimeout(resolve, waitMs); })]);
+      } finally { clearTimeout(timer); }
+    }
+    return this.receiptView(ws, op);
+  }
+
   receiptView(ws, op) {
     const result = { ...op.receipt };
     const tab = ws.pages.get(op.pageId);
+    const detail = tab?.actionObstruction;
+    if (result.error === 'target_obscured' && detail?.operationId === result.operationId && ws.mode === 'agent' &&
+        detail.controlGeneration === ws.generation && detail.documentId === tab.documentId &&
+        detail.origin === allowedPageOrigin(ws,tab)) result.obstruction = detail.obstruction;
     const recent = tab?.actionObservation;
     if (recent?.operationId === op.receipt.operationId && ws.mode === 'agent' &&
         recent.generation === ws.generation && recent.documentId === tab.documentId && allowedPageOrigin(ws, tab))
@@ -1150,7 +1207,7 @@ export class BrowserService {
     clearInterval(this.sweep);
     await Promise.all([...this.workspaces.values()].map(async ws => {
       await ws.finishing?.promise;
-      if (this.workspaces.has(ws.id)) await closeWorkspace(this, ws);
+      if (this.workspaces.has(ws.id)) await closeWorkspace(this, ws, 'service_shutdown');
     }));
     if (this.protocol) await this.protocol.then(session => session.detach()).catch(() => {});
     this.store.close();
