@@ -59,9 +59,10 @@ const statusQueries = new Set(['getWorkspace', 'visualStatus', 'listDownloads', 
 
 export class BrowserService {
   constructor(browser, { concurrency = 4, lowMemoryMiB = Number(process.env.OPEN_BROWSER_LOW_MEMORY_MIB || 0), idleTimeoutMs = 30 * 60_000, sharedContext, groupTab, onActivity, onActionTarget,
-    journalPath, releaseTab, setInputGuard, withAgentInput, inputGuardMode, readOnlyObserver = readDocumentSummary } = {}) {
+    journalPath, tabRecovery, releaseTab, setInputGuard, withAgentInput, inputGuardMode, readOnlyObserver = readDocumentSummary } = {}) {
     if (!Number.isInteger(concurrency) || concurrency < 1 || concurrency > 16) fail('invalid_concurrency');
     if (!Number.isSafeInteger(idleTimeoutMs) || idleTimeoutMs <= 0) fail('invalid_idle_timeout');
+    this.tabRecovery = tabRecovery;
     this.browser = browser;
     this.sharedContext = sharedContext;
     this.groupTab = groupTab;
@@ -100,6 +101,7 @@ export class BrowserService {
   }
 
   notify(ws) {
+    if (!this.stopped) this.tabRecovery?.refresh(ws);
     if (ws.mode === 'agent' || ws.mode === 'closed' || ws.finishing) {
       for (const resume of ws.controlWaiters || []) resume();
     }

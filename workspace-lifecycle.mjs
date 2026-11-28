@@ -49,6 +49,7 @@ export async function finish(service, ws, {operationId, keepPageIds, controlGene
   service.store.save(ws.owner, ws.id, digest, receipt);
   const pending = { operationId };
   ws.finishing = pending;
+  service.notify(ws);
   for (const tab of ws.pages.values()) discardDialog(tab);
   ws.generation = randomUUID();
   stopOperations(ws);

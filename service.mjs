@@ -1,10 +1,11 @@
 import { limits } from './api-contract.mjs';
 import path from 'node:path';
-import { rememberApprovedTabs, restoreApprovedTabs } from './tab-recovery.mjs';
+import { TabRecovery, restoreApprovedTabs } from './tab-recovery.mjs';
 import { AccessRegistry } from './access-registry.mjs';
 import http from 'node:http';
 import net from 'node:net';
 import { createInterface } from 'node:readline';
+import { setTimeout as delay } from 'node:timers/promises';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { chmod, lstat, mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
@@ -161,8 +162,8 @@ export async function startApplication({ headless = false, mode = 'service', onS
       try {
         if (studio) await studio.close();
         if (engine) {
-          try { if (sharedContext) await rememberApprovedTabs(engine, registry); }
-          finally { await engine.shutdown(); }
+          if (engine.tabRecovery) engine.tabRecovery.closed = true;
+          await engine.shutdown();
         }
       } finally {
         await sharedContext?.close().catch(() => {});
@@ -180,7 +181,17 @@ export async function startApplication({ headless = false, mode = 'service', onS
       const { launchChromiumShell } = await import('./chromium-shell.mjs');
       const { chromiumHost } = await import('./chromium-host.mjs');
       const restoreSession = !!registry.db.prepare('SELECT 1 FROM resumable_tabs WHERE expires>? LIMIT 1').get(Date.now());
-      const launch = () => launchChromiumShell({headless,netLogPath:chromiumNetLog,restoreSession});
+      const launch = async () => {
+        // After SIGKILL the old browser can still be closing its profile.
+        const deadline = Date.now() + 5000;
+        for (;;) {
+          try { return await launchChromiumShell({headless,netLogPath:chromiumNetLog,restoreSession}); }
+          catch (error) {
+            if (Date.now() >= deadline || !/ProcessSingleton|SingletonLock|user data directory is already in use/i.test(error.message)) throw error;
+            await delay(200);
+          }
+        }
+      };
       sharedContext = await launch();
       try { shell = await chromiumHost(sharedContext); }
       catch (error) {
@@ -193,7 +204,7 @@ export async function startApplication({ headless = false, mode = 'service', onS
     } else {
       browser = await launchServiceBrowser({ headless: mode === 'native' || headless });
     }
-    engine = new BrowserService(browser, { concurrency: 4, sharedContext, readOnlyObserver, journalPath: path.join(stateDir, 'open-browser-receipts.sqlite'), releaseTab: shell?.releaseTab, setInputGuard: shell?.setInputGuard, withAgentInput: shell?.withAgentInput, inputGuardMode: shell?.inputGuardMode, groupTab: shell?.groupTab, onActivity: shell?.onActivity,
+    engine = new BrowserService(browser, { concurrency: 4, sharedContext, tabRecovery:sharedContext && new TabRecovery(registry), readOnlyObserver, journalPath: path.join(stateDir, 'open-browser-receipts.sqlite'), releaseTab: shell?.releaseTab, setInputGuard: shell?.setInputGuard, withAgentInput: shell?.withAgentInput, inputGuardMode: shell?.inputGuardMode, groupTab: shell?.groupTab, onActivity: shell?.onActivity,
       onActionTarget: shell?.onActionTarget });
     if (sharedContext) await restoreApprovedTabs(engine, registry);
     const call = async (method, params = {}) => {

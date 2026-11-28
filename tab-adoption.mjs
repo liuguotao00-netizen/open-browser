@@ -55,7 +55,6 @@ export async function adoptTab(service, ws, params) {
   ws.origins = new Set([offer.origin]);
   ws.resourceOrigins.clear();
   ws.accountAlias = offer.accountAlias;
-  ws.resumeOnRestart = offer.resumeOnRestart === true;
   const tab = service.register(ws, offer.page, offer.restoredPageId);
   tab.targetId = offer.targetId;
   tab.createdByAgent = false;
@@ -69,6 +68,11 @@ export async function adoptTab(service, ws, params) {
     await refreshTitle(ws, tab);
     service.requireControl(ws, ws.generation);
     if (offer.page.isClosed() || URL.parse(offer.page.url())?.origin !== offer.origin) fail('adoption_page_changed');
+    const generation = ws.generation;
+    ws.resumeOnRestart = offer.resumeOnRestart === true;
+    await service.tabRecovery?.refresh(ws);
+    service.requireControl(ws, generation);
+    if (ws.pages.get(tab.id) !== tab || URL.parse(offer.page.url())?.origin !== offer.origin) fail('adoption_page_changed');
     service.store.event(ws.owner, ws.id, 'page_bound', 'managed', null, null, {pageId:tab.id, resourceId:tab.id});
     return {workspaceId:ws.id, pageId:tab.id};
   }, {kind:'adoptCurrentTab', pageId:tab.id}).catch(async error => {
