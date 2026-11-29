@@ -10,7 +10,7 @@ const groups = [
   { id: 'human', title: '人工接管' }, { id: 'idle', title: '待命' },
 ];
 const phases = { idle: '等待指令', queued: '已排队', running: '执行中', needs_credential: '等待凭据',
-  completed: '已完成', failed: '执行失败', cancelled: '已取消', outcome_unknown: '结果待核对' };
+  completed: '已完成', failed: '执行失败', needs_visual_permission: '需要授权截图', cancelled: '已取消', outcome_unknown: '结果待核对' };
 const kinds = { openPage: '打开页面', observe: '观察页面', act: '页面操作' };
 const stepKinds = { click: '点击', fill: '填写', fillCredential: '填写凭据' };
 const errorText = {
@@ -75,7 +75,7 @@ function clearSensitiveInputs() {
 function groupOf(w) {
   if (w.mode === 'human' || w.mode === 'transferring') return 'human';
   const a = w.activity || {};
-  if (a.needsCredential || a.phase === 'failed' || a.phase === 'outcome_unknown') return 'attention';
+  if (a.needsCredential || a.needsVisualPermission || a.phase === 'failed' || a.phase === 'outcome_unknown') return 'attention';
   if (a.current || a.queued || a.phase === 'running' || a.phase === 'queued') return 'running';
   return 'idle';
 }

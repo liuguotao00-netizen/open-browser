@@ -23,6 +23,10 @@ test('agent activity labels remain readable and disappear with the active input'
   update('agent', 'first', true);
   target(80, 'click');
   await cursor.waitFor();
+  const runningEdge = page.locator('[data-open-browser-activity="running"]');
+  await runningEdge.waitFor();
+  assert.equal(await runningEdge.evaluate(el => getComputedStyle(el).pointerEvents), 'none');
+  assert.equal(await page.evaluate(() => document.elementFromPoint(1, 1)?.closest?.('[data-open-browser-activity]') || null), null);
   assert.equal(await cursor.textContent(), 'Agent · 点击');
   assert.equal(await cursor.evaluate(el => getComputedStyle(el).clipPath), 'none');
   assert.equal(await cursor.evaluate(el => getComputedStyle(el).transitionDuration), '0s');

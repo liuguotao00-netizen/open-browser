@@ -30,6 +30,7 @@ export function requirePageOrigin(ws, tab) {
 
 export function publicError(error) {
   if (error instanceof ServiceError) return error.code;
+  if (typeof error?.code === 'string' && /^[a-z_]{1,64}$/.test(error.code)) return error.code;
   return error.name === 'TimeoutError' ? 'timeout' : 'browser_action_failed';
 }
 
@@ -89,8 +90,10 @@ export function workspaceView(ws, includeCredentialRequest = false) {
   const request = ws.credentialRequests.values().next().value;
   const recent = operationView(ws.recent);
   let phase = 'idle';
+  const needsVisualPermission = recent?.error === 'pixel_permission_required';
   if (ws.securityChallenge) phase = 'needs_human_verification';
   else if (current) phase = current.state;
+  else if (needsVisualPermission) phase = 'needs_visual_permission';
   else if (request) phase = 'needs_credential';
   else if (recent && recent.error !== 'credential_required') phase = recent.state;
   return { workspaceId: ws.id, profileId: serviceProfileId, name: ws.name, agentName: ws.agentName, mode: ws.mode, controlGeneration: ws.generation, pages,
@@ -102,7 +105,7 @@ export function workspaceView(ws, includeCredentialRequest = false) {
     ...(includeCredentialRequest && { blockedOrigins: [...ws.blockedOrigins.values()] }),
     ...(ws.mode === 'transferring' && ws.unlockPending && {unlockPending:true}),
     security: { inputGuard: ws.inputGuardMode || 'unavailable' },
-    activity: { phase, queued: queued.length, needsCredential: !!request,
+    activity: { phase, queued: queued.length, needsCredential: !!request, needsVisualPermission,
       needsHumanVerification: !!ws.securityChallenge,
       ...(ws.securityChallenge && { securityChallenge: { ...ws.securityChallenge } }), current, recent,
       running: running.map(job => ({ ...operationView(job), ...(ws.pages.has(job.pageId) && {pageId:job.pageId}) })),

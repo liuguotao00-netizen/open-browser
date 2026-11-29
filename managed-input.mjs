@@ -27,10 +27,27 @@ function fallbackExpression(enabled) {
 }
 
 async function setFallbackState(page, enabled) {
-  await page.evaluate(fallbackExpression(enabled)).catch(() => {});
-  // Init scripts cannot be removed from a Playwright page. Append a small
-  // state update so a later navigation preserves the handoff decision.
-  await page.addInitScript({ content: fallbackExpression(enabled) }).catch(() => {});
+  if (page.isClosed()) return;
+  let lastError;
+  // A handoff can coincide with a renderer navigation. Do not silently report
+  // human control before the page-level listener has actually been disabled.
+  // Retry the current execution context briefly, then let the lifecycle roll
+  // back to a safe state if the page remains unavailable.
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      // Init scripts cannot be removed from a Playwright page. Append a small
+      // state update so a later navigation preserves the handoff decision.
+      await page.addInitScript({ content: fallbackExpression(enabled) });
+      await page.evaluate(fallbackExpression(enabled));
+      const state = await page.evaluate(() => globalThis.__openBrowserInputGuard?.enabled);
+      if (state === enabled) return;
+      lastError = Error('Input guard state was not applied');
+    } catch (error) {
+      lastError = error;
+    }
+    if (!page.isClosed()) await new Promise(resolve => setTimeout(resolve, 25 * (attempt + 1)));
+  }
+  if (!page.isClosed()) throw lastError || Error('Input guard state was not applied');
 }
 
 export function managedInput(context, onBlocked, { allowFallback = false, forceFallback = false } = {}) {

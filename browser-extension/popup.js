@@ -20,6 +20,7 @@ function describe(w) {
   if (w.mode === 'human') return '人工接管';
   if (w.mode === 'transferring') return '交接中';
   if (w.activity?.needsCredential) return '等待凭据';
+  if (w.activity?.needsVisualPermission) return '需要授权截图';
   const current = w.activity?.current;
   const stage = current?.dispatchState;
   if (stage) return stage === 'dispatched' ? '已派发' : '等待页面';

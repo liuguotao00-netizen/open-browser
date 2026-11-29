@@ -49,7 +49,7 @@ static NSString *Operation(NSDictionary *op) {
 static NSInteger Group(NSDictionary *workspace) {
     NSDictionary *activity = workspace[@"activity"];
     if (![workspace[@"mode"] isEqual:@"agent"]) return 2;
-    if ([activity[@"needsCredential"] boolValue] || [@[@"failed", @"outcome_unknown", @"needs_credential"] containsObject:String(activity[@"phase"])]) return 0;
+    if ([activity[@"needsCredential"] boolValue] || [activity[@"needsVisualPermission"] boolValue] || [@[@"failed", @"outcome_unknown", @"needs_credential", @"needs_visual_permission"] containsObject:String(activity[@"phase"])]) return 0;
     if (Map(activity[@"current"]) || [activity[@"queued"] integerValue] || [@[@"queued", @"running"] containsObject:String(activity[@"phase"])]) return 1;
     return 3;
 }
@@ -60,11 +60,12 @@ static NSString *Status(NSDictionary *workspace) {
     NSDictionary *activity = workspace[@"activity"];
     if ([activity[@"needsHumanVerification"] boolValue]) return @"需要人工验证";
     if ([activity[@"needsCredential"] boolValue]) return @"等待补充凭据";
+    if ([activity[@"needsVisualPermission"] boolValue]) return @"需要授权截图";
     NSString *current = Operation(Map(activity[@"current"]));
     if (current.length) return current;
     NSDictionary *phase = @{@"running":@"执行中", @"actionability":@"检查目标", @"dispatching":@"正在派发",
                             @"waiting":@"等待页面", @"verifying":@"核对结果", @"queued":@"排队中", @"completed":@"已完成", @"failed":@"执行失败",
-                            @"outcome_unknown":@"结果待核对", @"cancelled":@"已取消", @"needs_credential":@"等待补充凭据", @"needs_human_verification":@"需要人工验证"};
+                            @"outcome_unknown":@"结果待核对", @"cancelled":@"已取消", @"needs_credential":@"等待补充凭据", @"needs_human_verification":@"需要人工验证", @"needs_visual_permission":@"需要授权截图"};
     return phase[String(activity[@"phase"])] ?: @"等待指令";
 }
 
