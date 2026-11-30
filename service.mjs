@@ -12,6 +12,8 @@ import { pathToFileURL } from 'node:url';
 import { launchBrowser } from './control.mjs';
 import { agentMethods } from './sdk.mjs';
 import { BrowserService } from './engine-service.mjs';
+import { desktopWorkspaces, workspaceSyncView } from './workspace-state.mjs';
+import { autoInstallSkillLinks } from './skill-links.mjs';
 import { socketPath, stateDir, tokenPath, adminTokenPath, pidPath } from './paths.mjs';
 
 function listen(server) {
@@ -73,15 +75,7 @@ function errorCode(error) {
 export async function startApplication({ headless = false, mode = 'service', onShow, onBar,
   launchServiceBrowser = launchBrowser, readOnlyObserver, chromiumNetLog } = {}) {
   if (!['web', 'native', 'service', 'chromium'].includes(mode)) throw new Error('invalid_mode');
-  if (process.env.OPEN_BROWSER_AUTO_INSTALL_SKILLS !== '0') {
-    try {
-      const { installAgentSkillLinks } = await import('./skill-links.mjs');
-      const result = await installAgentSkillLinks();
-      if (process.env.OPEN_BROWSER_SKILLS_VERBOSE === '1') console.error(JSON.stringify({ skillLinks: result }));
-    } catch (error) {
-      if (process.env.OPEN_BROWSER_SKILLS_VERBOSE === '1') console.error(JSON.stringify({ skillLinksError: error.message }));
-    }
-  }
+  await autoInstallSkillLinks();
   await mkdir(stateDir, { mode: 0o700, recursive: true });
   if (process.platform !== 'win32') await chmod(stateDir, 0o700);
   const token = randomBytes(32).toString('hex');
@@ -209,10 +203,7 @@ export async function startApplication({ headless = false, mode = 'service', onS
     if (sharedContext) await restoreApprovedTabs(engine, registry);
     const call = async (method, params = {}) => {
       if (method === 'createWorkspace') return registry.call(engine, 'local', method, params);
-      if (method === 'listWorkspaces') {
-        const owners = new Set([...engine.workspaces.values()].map(ws => ws.owner));
-        return (await Promise.all([...owners].map(owner => engine.call(method, params, owner)))).flat();
-      }
+      if (method === 'listWorkspaces') return desktopWorkspaces(engine.workspaces);
       return engine.call(method === 'finishWorkspace' ? 'hostFinishWorkspace' : method, params, registry.owner(params.workspaceId) || 'local', 'desktop');
     };
     if (mode === 'web') {
@@ -254,7 +245,7 @@ export async function startApplication({ headless = false, mode = 'service', onS
     await rename(temporaryPid, pidPath);
     pidWritten = true;
     ready = true;
-    shell?.start(hostCall, onBar);
+    shell?.start(hostCall, onBar, () => desktopWorkspaces(engine.workspaces, workspaceSyncView));
     browser.once('disconnected', () => { void close(); });
     return { close, closed, openControlWindow, studio, page, hostCall, sharedContext,
       clickBar: frame => shell?.clickBar(frame, hostCall) };

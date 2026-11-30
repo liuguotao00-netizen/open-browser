@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { readFile, writeFile } from 'node:fs/promises';
+import { writeFile } from 'node:fs/promises';
 import { createInterface } from 'node:readline';
 import { socketPath, adminTokenPath } from './paths.mjs';
 import { localRequest, agentMethods, OpenBrowserClient, OpenBrowserError } from './sdk.mjs';
@@ -29,21 +29,6 @@ const help = `open-browser <method> [< params.json]
 凭据在可信的本地控制台设置；使用 fillCredential 和 credentialRef 填写登录字段。
   open-browser skill       # 输出与当前包版本匹配的 Skill 指南
 `;
-
-async function printSkillGuide() {
-  const platform = process.platform === 'darwin' ? 'macos' : process.platform === 'win32' ? 'windows' : null;
-  const candidates = platform
-    ? [`skills/open-browser/SKILL.${platform}.md`, 'skills/open-browser/SKILL.md']
-    : ['skills/open-browser/SKILL.md'];
-  for (const relative of candidates) {
-    try {
-      const guide = await readFile(new URL(relative, import.meta.url), 'utf8');
-      process.stdout.write(guide.endsWith('\n') ? guide : guide + '\n');
-      return;
-    } catch {}
-  }
-  throw new OpenBrowserError('SKILL_GUIDE_NOT_FOUND', `未找到 Skill 指南。已检查：${candidates.join('、')}`);
-}
 
 async function readParams() {
   const chunks = [];
@@ -110,7 +95,8 @@ async function main() {
   }
   if (method === 'skill') {
     if (extra.length) throw new OpenBrowserError('INVALID_PARAMS', 'skill 不接受额外参数。');
-    await printSkillGuide();
+    const { readSkillGuide } = await import('./skills/open-browser/scripts/guide.mjs');
+    process.stdout.write(await readSkillGuide());
     return;
   }
   if (!method || method === '--help' || method === '-h') {
@@ -127,7 +113,13 @@ async function main() {
     const result = await admin(method.slice(6),args);
     if (method === 'admin.pair') {
       try { await writeFile(tokenFile,result.token + '\n',{flag:'wx',mode:0o600}); }
-      catch (error) { await admin('revokeClient',{principalId:result.principalId}); throw error; }
+      catch (error) {
+        try { await admin('revokeClient', {principalId:result.principalId}); }
+        catch {
+          throw new OpenBrowserError('PAIR_CLEANUP_FAILED', `令牌文件写入失败，请用 admin.revokeClient 核对并撤销 ${result.principalId}。`);
+        }
+        throw error;
+      }
       delete result.token;
     }
     writeResult(result);

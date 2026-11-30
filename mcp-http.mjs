@@ -26,8 +26,8 @@ async function readBody(req) {
     if (bytes > 1024 * 1024) throw new Error('request_too_large');
     chunks.push(chunk);
   }
-  if (!Buffer.concat(chunks).length) return undefined;
-  return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+  if (!bytes) return undefined;
+  return JSON.parse(Buffer.concat(chunks, bytes).toString('utf8'));
 }
 
 const sessions = new Map();
@@ -44,7 +44,6 @@ const server = createServer(async (req, res) => {
     const session = sessions.get(sessionId);
     if (!session) { res.writeHead(404).end(); return; }
     sessions.delete(sessionId);
-    await session.transport.close().catch(() => {});
     await session.mcp.close().catch(() => {});
     res.writeHead(204).end();
     return;
@@ -62,14 +61,16 @@ const server = createServer(async (req, res) => {
       return;
     }
     const mcp = createMcpServer();
-    const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: () => randomUUID() });
+    const transport = new StreamableHTTPServerTransport({
+      sessionIdGenerator: () => randomUUID(),
+      onsessioninitialized: id => { sessions.set(id, session); },
+    });
     session = { mcp, transport };
     transport.onclose = () => { if (transport.sessionId) sessions.delete(transport.sessionId); };
     await mcp.connect(transport);
   }
   try {
     await session.transport.handleRequest(req, res, body);
-    if (session.transport.sessionId) sessions.set(session.transport.sessionId, session);
   } catch (error) {
     if (!res.headersSent) res.writeHead(500, { 'content-type': 'application/json' }).end(JSON.stringify({ error: 'mcp_server_error' }));
   }
@@ -77,8 +78,7 @@ const server = createServer(async (req, res) => {
 
 server.listen(port, host, () => console.error(`open-browser MCP HTTP listening on http://${host}:${port}/mcp`));
 for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => {
-  void Promise.all([...sessions.values()].map(async session => {
-    await session.transport.close().catch(() => {});
-    await session.mcp.close().catch(() => {});
-  })).finally(() => server.close(() => process.exit(0)));
+  server.close();
+  void Promise.allSettled([...sessions.values()].map(session => session.mcp.close()))
+    .finally(() => { server.closeAllConnections(); });
 });

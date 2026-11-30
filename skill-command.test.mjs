@@ -4,11 +4,12 @@ import { once } from 'node:events';
 import test from 'node:test';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readSkillGuide } from './skills/open-browser/scripts/guide.mjs';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 
-async function run(args) {
-  const child = spawn(process.execPath, [path.join(root, 'cli.mjs'), ...args], { cwd: root });
+async function run(args, entry = 'cli.mjs') {
+  const child = spawn(process.execPath, [path.join(root, entry), ...args], { cwd: root });
   const out = [];
   const err = [];
   child.stdout.on('data', chunk => out.push(chunk));
@@ -25,6 +26,15 @@ test('skill prints the platform guide without connecting to the service', async 
   if (platform) assert.match(result.stdout, new RegExp(`^\\[open-browser:skill\\] open-browser usage guide \\(${platform}\\)`));
   else assert.match(result.stdout, /^---/);
   assert.equal(result.stderr, '');
+  assert.equal(result.stdout, await readSkillGuide());
+  const launcher = await run(['skill'], 'skills/open-browser/scripts/bootstrap.mjs');
+  assert.equal(launcher.code, 0, launcher.stderr);
+  assert.equal(launcher.stdout, result.stdout);
+  const common = await readSkillGuide('linux');
+  for (const [platform, name] of [['darwin','macOS'], ['win32','Windows']]) {
+    const guide = await readSkillGuide(platform);
+    assert.ok(guide.startsWith(`[open-browser:skill] open-browser usage guide (${name})\n\n${common}\n### ${name}\n`));
+  }
 });
 
 test('skill rejects extra arguments', async () => {

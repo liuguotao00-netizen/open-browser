@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { managedInput } from './managed-input.mjs';
 import { pageActivity } from './page-activity.mjs';
 import { desktopCapabilities } from './capability-matrix.mjs';
+import { extensionWorkspace } from './workspace-state.mjs';
 
 export const extensionId = 'ehmdmliolflappfnmopemgojhbiilmpl';
 const workerUrl = 'chrome-extension://' + extensionId + '/worker.js';
@@ -112,12 +113,7 @@ export async function chromiumHost(context) {
     while (!stopped) {
       const startRevision = revision;
       try {
-        const state = (await list()).map(({workspaceId, agentName, name, mode, activity, pages, controlGeneration}) => ({
-          workspaceId, agentName, name, mode, controlGeneration, pages: pages.map(({pageId}) => ({pageId})),
-          running: activity.running, currentPageId: activity.current?.pageId, stepKind: activity.current?.stepKind,
-          dispatchState: activity.current?.dispatchState, phase: activity.phase, needsCredential: activity.needsCredential,
-          needsHumanVerification: activity.needsHumanVerification,
-        }));
+        const state = await list();
         const signature = JSON.stringify(state);
         if (signature !== lastState) {
           await evaluateWorker(await worker(), items => globalThis.openBrowserSync(items), state);
@@ -199,9 +195,9 @@ export async function chromiumHost(context) {
     },
     async show() { await evaluateWorker(await worker(), () => globalThis.openBrowserShow()); },
     clickBar,
-    start(call, onBar) {
+    start(call, onBar, listForSync = async () => (await call('listWorkspaces')).map(ws => extensionWorkspace(ws))) {
       void requests(call);
-      void sync(() => call('listWorkspaces'));
+      void sync(listForSync);
       if (onBar) void watchFrontTab(onBar);
     },
     stop() { stopped = true; changed(); },

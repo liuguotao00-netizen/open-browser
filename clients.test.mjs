@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -63,6 +63,8 @@ test('SDK, CLI and stdio MCP share the authenticated API and isolate host contro
       command: process.execPath, args: [path.join(projectDir, 'mcp.mjs')],
       env: { OPEN_BROWSER_STATE_DIR: dir },
     }));
+    const pkg = JSON.parse(await readFile(new URL('./package.json', import.meta.url), 'utf8'));
+    assert.equal(mcp.getServerVersion().version, pkg.version);
     const listing = await mcp.listTools();
     assert.deepEqual(listing.tools.map(tool => tool.name), agentMethods);
     const observed = await mcp.callTool({ name: 'observe', arguments: handle });

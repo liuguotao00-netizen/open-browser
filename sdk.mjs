@@ -11,7 +11,8 @@ export { agentMethods };
  * service error. The hint never replaces the server error message.
  */
 export const recoveryHints = Object.freeze({
-  SERVICE_UNAVAILABLE: '启动 open-browser 后重试同一只读请求。',
+  SERVICE_UNAVAILABLE: '请求尚未送达。启动 open-browser 并确认本机连接凭据可用后重试。',
+  RESPONSE_LOST: '创建任务后用 listWorkspaces 核对任务。已有工作区用 getWorkspace 核对页面。有 operationId 时用 getOperation 核对回执。只读查询可重新执行。',
   TASK_NAME_REQUIRED: '为 createWorkspace 或 open 提供清晰的非空 name，再重新创建任务。',
   REQUEST_TIMEOUT: '用同一 operationId 查询 getOperation 或 diagnoseOperation，再决定是否继续。',
   stale_ref: '重新 observe 当前页面并用新 ref 构造动作。',
@@ -53,6 +54,7 @@ export class OpenBrowserError extends Error {
 }
 
 const unavailable = () => new OpenBrowserError('SERVICE_UNAVAILABLE', '请先启动 open-browser 本地服务。');
+const responseLost = () => new OpenBrowserError('RESPONSE_LOST', '本机服务的回包中断，请先核对请求结果。');
 
 export class OpenBrowserClient {
   constructor(options = {}) {
@@ -65,7 +67,7 @@ export class OpenBrowserClient {
       (codex ? 'Codex' : options.fallbackName ?? 'SDK'));
   }
 
-  async call(method, params = {}) {
+  async call(method, params = {}, {signal} = {}) {
     if (!agentMethods.includes(method))
       throw new OpenBrowserError('UNKNOWN_METHOD', '未知的 Agent API 方法。');
     if (!params || typeof params !== 'object' || Array.isArray(params))
@@ -75,10 +77,10 @@ export class OpenBrowserClient {
       throw new OpenBrowserError('TASK_NAME_REQUIRED', '创建 Agent 任务时必须提供非空任务名称 name。');
     if (['createWorkspace','open'].includes(method) && params.agentName === undefined)
       params = { ...params, agentName: this.agentName };
-    return localRequest(this.socketPath,this.tokenPath,'/v1/call',method,params,this.agent);
+    return localRequest(this.socketPath,this.tokenPath,'/v1/call',method,params,this.agent,signal);
   }
-  async capabilities() {
-    try { return await this.call('capabilities'); }
+  async capabilities(options) {
+    try { return await this.call('capabilities', {}, options); }
     catch(error) {
       if (['UNKNOWN_METHOD','unknown_method','forbidden'].includes(error.code)) return {version:0,visual:{enabled:false,actions:[]}};
       throw error;
@@ -148,12 +150,13 @@ export class OpenBrowserClient {
   close() { this.agent.destroy(); }
 }
 
-export async function localRequest(socket, credentials, endpoint, method, params, agent) {
+export async function localRequest(socket, credentials, endpoint, method, params, agent, signal) {
     const body = JSON.stringify({ method, params });
     let token;
     try {
-      token = (await readFile(credentials, 'utf8')).trim();
+      token = (await readFile(credentials, {encoding:'utf8', signal})).trim();
     } catch {
+      signal?.throwIfAborted();
       throw unavailable();
     }
     if (!token) throw unavailable();
@@ -167,12 +170,12 @@ export async function localRequest(socket, credentials, endpoint, method, params
           'content-type': 'application/json',
           'content-length': Buffer.byteLength(body),
         },
-      agent,
+        agent, signal,
       }, res => {
         let data = '';
         res.setEncoding('utf8');
         res.on('data', chunk => { data += chunk; });
-        res.on('error', () => reject(unavailable()));
+        res.once('error', () => reject(signal?.aborted ? signal.reason : responseLost()));
         res.on('end', () => {
           let reply;
           try { reply = JSON.parse(data); } catch {}
@@ -185,7 +188,12 @@ export async function localRequest(socket, credentials, endpoint, method, params
           }
         });
       });
-      req.once('error', () => reject(unavailable()));
+      // A failed connect cannot have delivered the request. A reset on an
+      // established (including reused) socket can follow a committed write.
+      req.once('error', error => {
+        if (signal?.aborted) reject(signal.reason);
+        else reject(error.syscall === 'connect' ? unavailable() : responseLost());
+      });
       req.setTimeout(limits.clientTimeoutMs, () => {
         reject(new OpenBrowserError('REQUEST_TIMEOUT', '等待服务响应超时。对于已派发的动作，请按 operationId 查询回执。'));
         req.destroy();

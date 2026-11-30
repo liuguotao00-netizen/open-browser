@@ -189,7 +189,7 @@ export interface OperationReceipt {
 
 /** CLI and MCP call this surface through the same SDK. */
 export interface OpenBrowserV1 {
-  capabilities(): Promise<{version:number;contractVersion?:number;methods?:readonly string[];limits?:Readonly<Record<string,number>>;privacy?:{
+  capabilities(options?:{signal?:AbortSignal}): Promise<{version:number;contractVersion?:number;methods?:readonly string[];limits?:Readonly<Record<string,number>>;privacy?:{
     profile:'strict'|'compatibility'|string;
     telemetry:'disabled';
     chromiumServices:'reduced'|'compatibility';

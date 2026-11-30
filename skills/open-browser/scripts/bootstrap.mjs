@@ -1,16 +1,14 @@
 #!/usr/bin/env node
-import { access, readFile } from 'node:fs/promises';
+import { readFile, realpath, stat } from 'node:fs/promises';
 import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import net from 'node:net';
+import { setTimeout as delay } from 'node:timers/promises';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const defaultWaitMs = 10_000;
 const retryDelayMs = 150;
-
-function sleep(ms) {
-  return new Promise(resolve => setTimeout(resolve, ms));
-}
 
 function parseErrorCode(stderr) {
   try {
@@ -21,17 +19,13 @@ function parseErrorCode(stderr) {
   }
 }
 
-async function executable(file) {
-  try {
-    await access(file);
-    return true;
-  } catch {
-    return false;
-  }
+async function isFile(file) {
+  return stat(file).then(entry => entry.isFile(), () => false);
 }
 
-function detached(command, args, options = {}) {
+async function detached(command, args, options = {}) {
   const child = spawn(command, args, { ...options, detached: true, stdio: 'ignore' });
+  await once(child, 'spawn');
   child.unref();
 }
 
@@ -43,6 +37,7 @@ async function wakeExisting(root) {
     process.kill(pid, 0);
     const active = await new Promise(resolve => {
       const probe = net.connect(socketPath);
+      probe.setTimeout(1000, () => { probe.destroy(); resolve(false); });
       probe.once('connect', () => { probe.destroy(); resolve(true); });
       probe.once('error', () => resolve(false));
     });
@@ -58,35 +53,35 @@ async function startLocalBrowser(root) {
     ? path.resolve(root, '../../../')
     : undefined;
   if (appBundle?.endsWith('.app')) {
-    detached('open', ['-g', appBundle]);
-    return;
+    return detached('open', ['-g', appBundle]);
   }
 
   const portableRoot = path.resolve(root, '..');
   const portableLauncher = process.platform === 'win32'
     ? path.join(portableRoot, 'open-browser.cmd')
     : path.join(portableRoot, 'open-browser');
-  if (await executable(portableLauncher)) {
+  if (await isFile(portableLauncher)) {
     if (process.platform === 'win32') {
-      detached(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', `"${portableLauncher}"`], { cwd: portableRoot });
-    } else {
-      detached(portableLauncher, [], { cwd: portableRoot });
+      return detached(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', `"${portableLauncher}"`], { cwd: portableRoot });
     }
-    return;
+    return detached(portableLauncher, [], { cwd: portableRoot });
   }
 
-  const service = path.join(root, 'service.mjs');
-  if (await access(service).then(() => true, () => false)) {
-    detached(process.execPath, [service, '--chromium'], { cwd: root });
-    return;
+  if (process.platform === 'darwin' && process.env.OPEN_BROWSER_USE_SOURCE !== '1' &&
+      process.env.OPEN_BROWSER_BUILD_PROFILE !== 'dev') {
+    for (const app of [path.join(root, 'dist/open-browser.app'), '/Applications/open-browser.app']) {
+      if (await isFile(path.join(app, 'Contents/MacOS/open-browser'))) return detached('open', ['-g', app]);
+    }
   }
+  const service = path.join(root, 'service.mjs');
+  if (await isFile(service)) return detached(process.execPath, [service, '--chromium'], { cwd: root });
 
   throw new Error('OPEN_BROWSER_APP_NOT_FOUND');
 }
 
 function waitLimit() {
   const value = Number(process.env.OPEN_BROWSER_AUTOSTART_TIMEOUT_MS ?? defaultWaitMs);
-  return Number.isFinite(value) ? Math.max(1_000, Math.min(30_000, value)) : defaultWaitMs;
+  return Number.isFinite(value) ? Math.max(1_000, Math.min(30_000, Math.trunc(value))) : defaultWaitMs;
 }
 
 async function run(node, root, args, input) {
@@ -110,89 +105,82 @@ async function run(node, root, args, input) {
   });
 }
 
-async function waitForService(node, root) {
-  const deadline = Date.now() + waitLimit();
-  while (Date.now() < deadline) {
-    const probe = await run(node, root, ['capabilities'], '{}\n');
-    const code = parseErrorCode(probe.stderr);
-    if (probe.code === 0) return true;
-    if (!['SERVICE_UNAVAILABLE', 'not_ready'].includes(code)) return false;
-    await sleep(retryDelayMs);
+// Only readiness is polled. One SDK client and one deadline cover every probe.
+async function ensureService(root, start = startLocalBrowser, initialError) {
+  const { OpenBrowserClient, OpenBrowserError } = await import(pathToFileURL(path.join(root, 'sdk.mjs')).href);
+  const api = new OpenBrowserClient();
+  const signal = AbortSignal.timeout(waitLimit());
+  let error = initialError;
+  let launched = false;
+  try {
+    for (;;) {
+      if (error) {
+        if (process.env.OPEN_BROWSER_AUTOSTART === '0' ||
+            !['SERVICE_UNAVAILABLE', 'not_ready', 'RESPONSE_LOST'].includes(error.code)) throw error;
+        if (error.code === 'SERVICE_UNAVAILABLE' && !launched) {
+          await start(root);
+          launched = true;
+        } else {
+          await delay(retryDelayMs, undefined, { signal });
+        }
+      }
+      try {
+        await api.capabilities({ signal });
+        return;
+      } catch (cause) {
+        signal.throwIfAborted();
+        error = cause;
+      }
+    }
+  } catch (cause) {
+    if (signal.aborted) throw new OpenBrowserError('REQUEST_TIMEOUT', '等待本机服务就绪超时。');
+    throw cause;
+  } finally {
+    api.close();
   }
-  return false;
 }
 
 async function runSession(node, root, args) {
-  let probe = await run(node, root, ['capabilities'], '{}\n');
-  const errorCode = parseErrorCode(probe.stderr);
-  if (probe.code !== 0 && ['SERVICE_UNAVAILABLE', 'not_ready'].includes(errorCode) && process.env.OPEN_BROWSER_AUTOSTART !== '0') {
-    if (errorCode === 'SERVICE_UNAVAILABLE') {
-      try { await startLocalBrowser(root); } catch { /* return the original service error below */ }
-    }
-    if (await waitForService(node, root)) probe = { code: 0 };
-  }
-  if (probe.code !== 0) {
-    if (probe.stdout) process.stdout.write(probe.stdout);
-    if (probe.stderr) process.stderr.write(probe.stderr);
-    return probe.code;
-  }
+  await ensureService(root);
   const child = spawn(node, [path.join(root, 'cli.mjs'), ...args], {
     cwd: root,
     env: process.env,
     stdio: 'inherit',
   });
-  return new Promise(resolve => child.once('close', code => resolve(code ?? 1)));
-}
-
-async function installSkillLinks(root) {
-  if (process.env.OPEN_BROWSER_AUTO_INSTALL_SKILLS === '0') return;
-  const installer = path.join(root, 'skill-links.mjs');
-  if (!await executable(installer)) return;
-  try {
-    const { installAgentSkillLinks } = await import(pathToFileURL(installer).href);
-    const result = await installAgentSkillLinks({ source: path.join(root, 'skills', 'open-browser') });
-    if (process.env.OPEN_BROWSER_SKILLS_VERBOSE === '1') process.stderr.write(JSON.stringify({ skillLinks: result }) + '\n');
-  } catch (error) {
-    if (process.env.OPEN_BROWSER_SKILLS_VERBOSE === '1') process.stderr.write(JSON.stringify({ skillLinksError: error.message }) + '\n');
-  }
-}
-
-async function printSkillGuide(root) {
-  const platform = process.platform === 'darwin' ? 'macos' : process.platform === 'win32' ? 'windows' : null;
-  const candidates = platform
-    ? [path.join(root, 'skills', 'open-browser', `SKILL.${platform}.md`), path.join(root, 'skills', 'open-browser', 'SKILL.md')]
-    : [path.join(root, 'skills', 'open-browser', 'SKILL.md')];
-  for (const guide of candidates) {
-    try {
-      const { readFile } = await import('node:fs/promises');
-      process.stdout.write(await readFile(guide, 'utf8'));
-      return;
-    } catch {}
-  }
-  throw Object.assign(new Error(`未找到 Skill 指南。已检查：${candidates.join('、')}`), { code: 'SKILL_GUIDE_NOT_FOUND' });
+  const [code] = await once(child, 'close');
+  return code ?? 1;
 }
 
 export async function invoke({ node, root, args, input, start = startLocalBrowser }) {
   const first = await run(node, root, args, input);
   if (first.code === 0) return first;
   const errorCode = parseErrorCode(args[0] === '--json' ? first.stdout : first.stderr);
-  if (!['SERVICE_UNAVAILABLE', 'not_ready'].includes(errorCode) || process.env.OPEN_BROWSER_AUTOSTART === '0') return first;
-  if (errorCode === 'SERVICE_UNAVAILABLE') {
-    try { await start(root); } catch { return first; }
-  }
-  if (!await waitForService(node, root)) return first;
+  if (process.env.OPEN_BROWSER_AUTOSTART === '0') return first;
+  if (errorCode === 'RESPONSE_LOST') {
+    const method = args[0] === '--json' ? args[1] : args[0];
+    const { readCapabilities } = await import(pathToFileURL(path.join(root, 'capability-matrix.mjs')).href);
+    // Capturing a frame issues a new one-time ticket. Retry only repeatable reads.
+    if (method === 'captureVisual' || !(readCapabilities.includes(method) ||
+        ['capabilities', 'listWorkspaces', 'listUploads', 'canvasSnapshot', 'admin.list', 'admin.scheduler'].includes(method))) return first;
+  } else if (!['SERVICE_UNAVAILABLE', 'not_ready'].includes(errorCode)) return first;
+  try { await ensureService(root, start, { code: errorCode }); }
+  catch { return first; }
   return run(node, root, args, input);
 }
 
 async function main() {
-  const [root, ...args] = process.argv.slice(2);
-  if (!root) throw new Error('OPEN_BROWSER_CLI_ROOT_REQUIRED');
+  const root = fileURLToPath(new URL('../../..', import.meta.url));
+  const args = process.argv.slice(2);
+  // Older desktop launchers provide their own package directory as argv[2].
+  if (args[0] && path.isAbsolute(args[0]) && await realpath(args[0]).catch(() => null) === path.resolve(root)) args.shift();
   if (args[0] === 'skill') {
     if (args.length > 1) throw Object.assign(new Error('skill 不接受额外参数。'), { code: 'INVALID_PARAMS' });
-    await printSkillGuide(root);
+    const { readSkillGuide } = await import('./guide.mjs');
+    process.stdout.write(await readSkillGuide());
     return;
   }
-  await installSkillLinks(root);
+  const { autoInstallSkillLinks } = await import('../../../skill-links.mjs');
+  await autoInstallSkillLinks({ useCache: true });
   if (args[0] === 'session') {
     process.exitCode = await runSession(process.execPath, root, args);
     return;
@@ -205,9 +193,9 @@ async function main() {
   process.exitCode = result.code;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (import.meta.main ?? (process.argv[1] && await realpath(process.argv[1]).catch(() => null) === fileURLToPath(import.meta.url))) {
   main().catch(error => {
-    process.stderr.write(JSON.stringify({ error: { code: error.code ?? 'CLI_BOOTSTRAP_FAILED', message: error.message } }) + '\n');
+    process.stderr.write(JSON.stringify({ error: { code: error.code ?? 'CLI_BOOTSTRAP_FAILED', message: error.message, nextAction: error.nextAction } }) + '\n');
     process.exitCode = 1;
   });
 }

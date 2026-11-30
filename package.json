@@ -1,6 +1,6 @@
 {
   "name": "@seekskyworld/open-browser",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": false,
   "license": "Apache-2.0",
   "type": "module",
@@ -19,7 +19,7 @@
     "open-browser": "cli.mjs",
     "open-browser-mcp": "mcp.mjs",
     "open-browser-mcp-http": "mcp-http.mjs",
-    "open-browser-skill": "skills/open-browser/scripts/open-browser"
+    "open-browser-skill": "skills/open-browser/scripts/bootstrap.mjs"
   },
   "exports": {
     ".": "./sdk.mjs",
@@ -50,6 +50,7 @@
     "mcp": "node mcp.mjs",
     "mcp:http": "node mcp-http.mjs",
     "package:check": "npm pack --dry-run",
+    "prepack": "node desktop/verify-version.mjs",
     "browser:install": "node runtime.mjs",
     "control": "node control.mjs",
     "test": "npm run test:unit",

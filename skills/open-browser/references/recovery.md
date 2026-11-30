@@ -9,6 +9,7 @@
 | `page_not_found`、`origin_denied` | 核对用户实际选中的标签和站点。恢复时按用户选择绑定，同一地址可能有多个标签。 |
 | `stale_document`、`stale_control`、`stale_ref` | 对原页重新观察，核对控件再提交。 |
 | `outcome_unknown`、请求超时 | 保留原 operationId，查询动作回执，核对站点结果后再决定是否重试。 |
+| `RESPONSE_LOST` | 请求已发出，服务可能已执行。创建任务后用 `listWorkspaces` 核对名称和页面。有 operationId 时用 `getOperation` 核对回执。 |
 | `target_obscured` | 查看回执的 obstruction 和观察中的前景弹窗，核对后再处理遮挡。 |
 | `human_verification_required` | 用 `handOff` 请用户处理站点验证，用 `reattachPage` 等待交回。 |
 

@@ -61,9 +61,9 @@ CLI 和 MCP 都通过同一个 SDK 调用本机 API。服务端使用 Playwright
 
 Scoped npm 包提供同一套实现的多个入口。运行 `npm install @seekskyworld/open-browser` 后，使用 `open-browser` 调用 CLI，使用 `open-browser-mcp` 配置 MCP stdio 服务，或使用 `open-browser-mcp-http` 启动经过 Bearer 认证的本机回环 MCP 地址。JavaScript 客户端可以从 `@seekskyworld/open-browser` 导入 `OpenBrowserClient`。
 
-Agent 使用 [open-browser Skill](skills/open-browser/SKILL.md) 时，通过 `skills/open-browser/scripts/open-browser` 调用 CLI。Skill 会在需要时启动本机 open-browser 应用或便携服务，等待就绪后自动重试一次。设置 `OPEN_BROWSER_AUTOSTART=0` 可要求服务必须已运行。希望先打开桌面窗口时，也可以手动启动应用或执行 `npm start`。运行 `open-browser skill` 可以直接输出当前安装包对应平台的 Skill 指南，不会启动服务。
+Agent 使用 [open-browser Skill](skills/open-browser/SKILL.md) 时，通过 `skills/open-browser/scripts/open-browser` 调用 CLI。启动器按需启动本机应用或便携服务。如果服务尚未接收请求，就绪后会重试一次。写操作发出后回包中断时会返回 `RESPONSE_LOST`，请先核对工作区或操作回执。设置 `OPEN_BROWSER_AUTOSTART=0` 可要求服务必须已运行。希望先打开桌面窗口时，也可以手动启动应用或执行 `npm start`。运行 `open-browser skill` 可以直接输出当前安装包对应平台的 Skill 指南，不会启动服务。
 
-首次运行 Skill 或本机服务时，open-browser 会检测已经存在的 Codex、Claude Code、Cursor、Windsurf、Gemini CLI、Cline、Roo Code 和 OpenCode Skill 目录，并在其中创建 `open-browser` 相对符号链接。已有文件和非 open-browser 符号链接会保留。Windsurf 的标准目录 `~/.codeium/windsurf/skills` 和旧版目录 `~/.windsurf/skills` 都支持。设置 `OPEN_BROWSER_AUTO_INSTALL_SKILLS=0` 可关闭自动安装，也可以通过 `OPEN_BROWSER_AGENT_SKILL_DIRS` 路径列表补充其他 Agent 的 Skill 目录。
+本机服务每次启动以及首次调用 Skill 时，open-browser 会检测已经存在的 Codex、Claude Code、Cursor、Windsurf、Gemini CLI、Cline、Roo Code 和 OpenCode Skill 目录，并在其中创建 `open-browser` 相对符号链接。已有文件和指向其他内容的链接会保留。Windows 账号缺少创建符号链接的权限时，会使用目录联接。Skill 会复用最近十分钟内的成功扫描。新装的 Agent 会在服务下次启动或缓存过期后的首次调用时补链。在包目录运行 `node skill-links.mjs` 可立即扫描。Windsurf 的标准目录 `~/.codeium/windsurf/skills` 和旧版目录 `~/.windsurf/skills` 都支持。设置 `OPEN_BROWSER_AUTO_INSTALL_SKILLS=0` 可关闭自动安装，也可以通过 `OPEN_BROWSER_AGENT_SKILL_DIRS` 路径列表补充其他 Agent 的 Skill 目录。
 
 需要 URL 形式 MCP 配置时，可运行 `open-browser-mcp-http`。它只监听本机回环地址 `/mcp`，默认读取当前 profile 的 token 作为 Bearer 认证，端口可用 `OPEN_BROWSER_MCP_HTTP_PORT` 设置。
 

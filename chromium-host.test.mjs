@@ -6,6 +6,38 @@ import test from 'node:test';
 import { chromiumHost, extensionId } from './chromium-host.mjs';
 import { launchChromiumShell } from './chromium-shell.mjs';
 import { BrowserService } from './engine-service.mjs';
+import { desktopWorkspaces, extensionWorkspace, workspaceSyncView } from './workspace-state.mjs';
+
+test('trusted extension sync preserves owner order, activity and page identity without reading page content', () => {
+  let urlReads = 0;
+  const workspaces = new Map();
+  for (const [id, owner, mode] of [['a', 'one', 'agent'], ['b', 'two', 'human'], ['c', 'one', 'transferring']]) {
+    const pageId = 'page-' + id;
+    const tab = {id:pageId, title:'Page', page:{isClosed:() => false, url() { urlReads++; return 'https://example.org'; }}};
+    const job = {kind:'act', pageId, stepKind:'click', dispatched:true, receipt:{state:'running', completedSteps:0}};
+    workspaces.set(id, {id, owner, mode, agentName:owner, name:id, generation:'gen-' + id,
+      pages:new Map([[pageId, tab]]), origins:new Set(['https://example.org']), credentials:new Map(),
+      jobs:new Set(id === 'a' ? [job] : []), credentialRequests:new Map(id === 'c' ? [['pending', {}]] : []),
+      securityChallenge:id === 'b' ? {provider:'fixture'} : null});
+  }
+  const expected = desktopWorkspaces(workspaces).map(ws => extensionWorkspace(ws));
+  assert.equal(urlReads, 3);
+  const sync = desktopWorkspaces(workspaces, workspaceSyncView);
+  assert.equal(urlReads, 3);
+  assert.deepEqual(sync, expected);
+  assert.deepEqual(sync.map(ws => ws.workspaceId), ['a', 'c', 'b']);
+  assert.equal(sync[0].currentPageId, 'page-a');
+  assert.equal(sync[1].needsCredential, true);
+  assert.equal(sync[2].needsHumanVerification, true);
+  workspaces.get('a').pages.clear();
+  workspaces.get('a').mode = 'human';
+  workspaces.delete('c');
+  const [transferred, second] = desktopWorkspaces(workspaces, workspaceSyncView);
+  assert.deepEqual(transferred.pages, []);
+  assert.equal(transferred.currentPageId, undefined);
+  assert.equal(transferred.mode, 'human');
+  assert.equal(second.workspaceId, 'b');
+});
 
 test('Chromium new-tab cockpit shows running agents and history only', async () => {
   const stateDir = await mkdtemp(path.join(tmpdir(), 'open-browser-chromium-test-'));
