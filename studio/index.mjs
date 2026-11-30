@@ -1,3 +1,4 @@
+import { interfaceLanguage, locale, setInterfaceLanguage } from '../i18n.mjs';
 import { readFile } from 'node:fs/promises';
 import { startDemo, randomToken, reply, json, readBody, serve } from './demo-site.mjs';
 
@@ -8,6 +9,8 @@ export async function startStudio({ call }) {
     ['/open-browser-icon.png', '../browser-extension/icons/open-browser-48.png', 'image/png'],
     ['/', 'index.html', 'text/html; charset=utf-8'],
     ['/studio.css', 'studio.css', 'text/css'],
+    ['/messages.js', '../browser-extension/messages.js', 'text/javascript; charset=utf-8'],
+    ['/i18n.js', '../browser-extension/i18n.js', 'text/javascript; charset=utf-8'],
     ['/studio.js', 'studio.js', 'text/javascript; charset=utf-8'],
   ]) resources[route] = [await readFile(new URL(name, import.meta.url)), type];
   const demo = await startDemo();
@@ -19,7 +22,7 @@ export async function startStudio({ call }) {
     site = await serve(async (req, res, origin) => {
       if (req.method === 'GET' && Object.hasOwn(resources, req.url)) {
         const [content, type] = resources[req.url];
-        return reply(res, 200, content, type);
+        return reply(res, 200, req.url === '/' ? content.toString().replace('lang="en"', `lang="${locale}"`) : content, type);
       }
       if (req.method !== 'POST' || req.headers.origin !== origin ||
           req.headers['content-type'] !== 'application/json') return reply(res, 403, 'Forbidden');
@@ -30,12 +33,16 @@ export async function startStudio({ call }) {
         return json(res, 200, { access });
       }
       if (req.headers.authorization !== 'Bearer ' + access) return json(res, 403, { error: 'unauthorized' });
-      if (req.url === '/config') return json(res, 200, { demoUrl, username: demo.demoAccount.username });
+      if (req.url === '/config') return json(res, 200, { demoUrl, username: demo.demoAccount.username, language: interfaceLanguage() });
+      if (req.url === '/language') {
+        const { preference } = JSON.parse(await readBody(req));
+        return json(res, 200, setInterfaceLanguage(preference));
+      }
       if (req.url === '/demo-password') return json(res, 200, { password: demo.demoAccount.password });
       if (req.url === '/call') {
         const { method, params = {} } = JSON.parse(await readBody(req));
         if (!methods.has(method)) return json(res, 400, { error: 'unknown_method' });
-        try { return json(res, 200, { result: await call(method, params) }); }
+        try { return json(res, 200, { result: await call(method, params), language: interfaceLanguage() }); }
         catch (error) {
           return json(res, 400, { error: /^[a-z0-9_]+$/i.test(error.code || '') ? error.code : 'request_failed' });
         }

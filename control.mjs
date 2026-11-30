@@ -1,3 +1,4 @@
+import { t } from './i18n.mjs';
 import { pathToFileURL } from 'node:url';
 import { chromium } from 'playwright-core';
 import { engineExecutable } from './runtime.mjs';
@@ -14,23 +15,23 @@ export async function launchBrowser({ headless = true } = {}) {
 
 function validate({ tasks, concurrency = 4 }) {
   if (!Array.isArray(tasks) || !tasks.length)
-    throw new Error('tasks must be a nonempty array');
+    throw new Error(t('tasks must be a nonempty array'));
   if (!Number.isInteger(concurrency) || concurrency < 1 || concurrency > 16)
-    throw new Error('concurrency must be an integer between 1 and 16');
+    throw new Error(t('concurrency must be an integer between 1 and 16'));
   const ids = new Set();
   for (const task of tasks) {
     if (!task || typeof task.id !== 'string' || !task.id || ids.has(task.id))
-      throw new Error('each task needs a unique string id');
+      throw new Error(t('each task needs a unique string id'));
     ids.add(task.id);
     if (!URL.canParse(task.url) || !['http:', 'https:'].includes(new URL(task.url).protocol))
-      throw new Error('each task needs an HTTP(S) URL');
-    if (!Array.isArray(task.steps)) throw new Error('steps must be an array');
+      throw new Error(t('each task needs an HTTP(S) URL'));
+    if (!Array.isArray(task.steps)) throw new Error(t('steps must be an array'));
     for (const step of task.steps) {
       if (!step || !['fill', 'click', 'read'].includes(step.op) ||
           typeof step.selector !== 'string' || !step.selector.trim())
-        throw new Error('each step needs a fill, click or read operation and a selector');
+        throw new Error(t('each step needs a fill, click or read operation and a selector'));
       if (step.op === 'fill' && typeof step.value !== 'string')
-        throw new Error('fill needs a string value');
+        throw new Error(t('fill needs a string value'));
     }
   }
 }
@@ -87,7 +88,7 @@ async function main() {
   for await (const chunk of process.stdin) input += chunk;
   let batch;
   try { batch = JSON.parse(input); }
-  catch { throw new Error('stdin must contain a JSON batch'); }
+  catch { throw new Error(t('stdin must contain a JSON batch')); }
   validate(batch);
   const browser = await launchBrowser();
   try {

@@ -1,3 +1,4 @@
+import { t as msg } from './i18n.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -88,7 +89,7 @@ test('paired Skill clients deliver the human-edited result once and read redacte
   await live.getByRole('textbox').fill('human-correction-marker');
   const popup = await app.sharedContext.newPage();
   await popup.goto('chrome-extension://' + extensionId + '/popup.html');
-  await popup.getByRole('button',{name:'交回 Agent'}).click();
+  await popup.getByRole('button',{name:msg("Return to agent")}).click();
   const fresh = await cli('observe',page,'alpha');
   assert.notEqual(fresh.controlGeneration,snap.controlGeneration);
   const submit = await act(fresh,'submit-once',[{kind:'click',ref:ref(fresh,'button')}],'alpha');

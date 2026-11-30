@@ -1,3 +1,4 @@
+#import "OBLocalization.h"
 #import "OBControlBar.h"
 #import <CoreGraphics/CoreGraphics.h>
 #import <sys/sysctl.h>
@@ -72,7 +73,7 @@ static NSString *Text(id value) { return [value isKindOfClass:NSString.class] ? 
     _send = [send copy];
     _panel = [[OBPanel alloc] initWithContentRect:NSMakeRect(0, 0, 248, 42)
         styleMask:NSWindowStyleMaskBorderless | NSWindowStyleMaskNonactivatingPanel backing:NSBackingStoreBuffered defer:NO];
-    _panel.title = @"open-browser 控制条";
+    _panel.title = OBLocalizedString(@"Open Browser control bar");
     _panel.floatingPanel = YES;
     _panel.level = NSFloatingWindowLevel;
     _panel.hidesOnDeactivate = NO;
@@ -102,14 +103,14 @@ static NSString *Text(id value) { return [value isKindOfClass:NSString.class] ? 
     _status = [NSTextField labelWithString:@""];
     _status.font = [NSFont systemFontOfSize:12];
     _status.textColor = NSColor.secondaryLabelColor;
-    _button = [OBBarButton buttonWithTitle:@"人工接管" target:self action:@selector(click:)];
+    _button = [OBBarButton buttonWithTitle:OBLocalizedString(@"Take over") target:self action:@selector(click:)];
     _button.bezelStyle = NSBezelStyleRounded;
     _button.controlSize = NSControlSizeSmall;
     _button.focusRingType = NSFocusRingTypeNone;
-    _delivery = [OBBarButton buttonWithTitle:@"结束" target:self action:@selector(click:)];
+    _delivery = [OBBarButton buttonWithTitle:OBLocalizedString(@"Finish") target:self action:@selector(click:)];
     _delivery.bezelStyle = NSBezelStyleRounded;
     _delivery.controlSize = NSControlSizeSmall;
-    _delivery.toolTip = @"结束当前 Agent 任务并保留现有页面";
+    _delivery.toolTip = OBLocalizedString(@"Finish this agent task and keep its open pages");
     NSStackView *row = [NSStackView stackViewWithViews:@[_dot, _agent, _status, _button, _delivery]];
     row.spacing = 8;
     row.alignment = NSLayoutAttributeCenterY;
@@ -164,6 +165,9 @@ static NSString *Text(id value) { return [value isKindOfClass:NSString.class] ? 
         if (![bar[key] isKindOfClass:NSNumber.class] || !isfinite([bar[key] doubleValue])) { bar = nil; break; }
     }
     self.bar = bar;
+    self.panel.title = OBLocalizedString(@"Open Browser control bar");
+    self.delivery.title = OBLocalizedString(@"Finish");
+    self.delivery.toolTip = OBLocalizedString(@"Finish this agent task and keep its open pages");
     if (!bar) {
         self.pending = nil;
         self.button.binding = nil;
@@ -179,13 +183,13 @@ static NSString *Text(id value) { return [value isKindOfClass:NSString.class] ? 
     self.delivery.binding = delivery;
     if (![self.pending isEqual:binding]) self.pending = nil;
     BOOL human = [bar[@"mode"] isEqual:@"human"], transferring = [bar[@"mode"] isEqual:@"transferring"];
-    NSDictionary *states = @{@"actionability":@"检查目标", @"dispatching":@"正在派发", @"waiting":@"等待页面", @"verifying":@"核对结果", @"dispatched":@"已派发", @"running":@"执行中", @"queued":@"已排队", @"idle":@"待命", @"completed":@"已完成",
-        @"needs_credential":@"等待凭据", @"needs_human_verification":@"需要人工验证", @"failed":@"失败", @"cancelled":@"已取消", @"outcome_unknown":@"待核实"};
+    NSDictionary *states = @{@"actionability":OBLocalizedString(@"Checking target"), @"dispatching":OBLocalizedString(@"Dispatching"), @"waiting":OBLocalizedString(@"Waiting for page"), @"verifying":OBLocalizedString(@"Checking result"), @"dispatched":OBLocalizedString(@"Dispatched"), @"running":OBLocalizedString(@"Running"), @"queued":OBLocalizedString(@"Queued"), @"idle":OBLocalizedString(@"Idle"), @"completed":OBLocalizedString(@"Completed"),
+        @"needs_visual_permission":OBLocalizedString(@"Screenshot permission required"), @"needs_credential":OBLocalizedString(@"Waiting for credentials"), @"needs_human_verification":OBLocalizedString(@"Human verification required"), @"failed":OBLocalizedString(@"Failed"), @"cancelled":OBLocalizedString(@"Cancelled"), @"outcome_unknown":OBLocalizedString(@"Unverified")};
     self.agent.stringValue = Text(bar[@"agentName"]).length ? bar[@"agentName"] : @"Agent";
     self.agent.toolTip = self.agent.stringValue;
-    self.status.stringValue = transferring ? @"交接中" : human ? @"人工控制" : states[Text(bar[@"phase"])] ?: @"待命";
+    self.status.stringValue = transferring ? OBLocalizedString(@"Transferring") : human ? OBLocalizedString(@"Human in control") : states[Text(bar[@"phase"])] ?: OBLocalizedString(@"Idle");
     self.button.bezelColor = !human && !transferring && [bar[@"inputBlocked"] boolValue] ? NSColor.systemOrangeColor : nil;
-    self.button.title = human ? @"交回 Agent" : @"人工接管";
+    self.button.title = human ? OBLocalizedString(@"Return to agent") : OBLocalizedString(@"Take over");
     self.delivery.enabled = !transferring;
     self.button.enabled = !transferring && !self.pending;
     NSColor *color = transferring ? NSColor.systemOrangeColor : human ? NSColor.systemGreenColor : NSColor.systemBlueColor;

@@ -1,3 +1,4 @@
+import { t } from "../i18n.mjs";
 import path from 'node:path';
 import { localRequest } from '../sdk.mjs';
 
@@ -5,7 +6,7 @@ try {
   const method = process.argv[2];
   const home = process.env.OPEN_BROWSER_HOSTED_DIR;
   const token = process.env.OPEN_BROWSER_HOSTED_TOKEN_FILE;
-  if (!method || !home || !token) throw new Error('请设置 OPEN_BROWSER_HOSTED_DIR 和 OPEN_BROWSER_HOSTED_TOKEN_FILE，然后指定方法。');
+  if (!method || !home || !token) throw new Error(t("Set OPEN_BROWSER_HOSTED_DIR and OPEN_BROWSER_HOSTED_TOKEN_FILE, then specify a method."));
   let input = '';
   if (!process.stdin.isTTY) {
     process.stdin.setEncoding('utf8');

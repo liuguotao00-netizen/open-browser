@@ -1,7 +1,29 @@
 'use strict';
 
+importScripts('messages.js', 'i18n.js');
+const { t } = globalThis.openBrowserI18n;
 importScripts('workspace-title.js', 'tab-action.js');
-globalThis.openBrowserGroupVersion = 14;
+globalThis.openBrowserSetLocale = async settings => {
+  await localeReady;
+  const changed = globalThis.openBrowserI18n.locale !== settings.locale;
+  globalThis.openBrowserI18n.setLocale(settings.locale);
+  await chrome.storage.session.set({ interfaceLanguage: settings });
+  await chrome.action.setTitle({ title: t('Open Browser Workspace') });
+  await chrome.contextMenus.update('workspace-panel', { title: t('Workspace panel') }).catch(() => {});
+  if (changed) {
+    markFrontTabChanged();
+    const slots = await chrome.storage.session.get(null);
+    await Promise.all(Object.entries(slots).filter(([key]) => key.startsWith('tab:')).map(([key, previous]) =>
+      forWorkspace(previous.workspaceId, async () => {
+        const current = (await chrome.storage.session.get(key))[key];
+        if (current) await writeAction(current.tabId, current);
+      }).catch(() => {})));
+  }
+};
+const localeReady = chrome.storage.session.get('interfaceLanguage').then(({interfaceLanguage}) => {
+  if (interfaceLanguage) globalThis.openBrowserI18n.setLocale(interfaceLanguage.locale);
+});
+globalThis.openBrowserGroupVersion = 16;
 
 const groupsInProgress = new Map();
 
@@ -111,7 +133,7 @@ globalThis.openBrowserInputHint = async function (pageId) {
   const record = tab && (await chrome.storage.session.get(tabKey(tab.id)))[tabKey(tab.id)];
   if (record?.pageId === pageId && record.mode === 'agent') {
     showRunning(tab.id, false);
-    await chrome.action.setBadgeText({tabId:tab.id, text:'接管'}).catch(() => {});
+    await chrome.action.setBadgeText({tabId:tab.id, text:t("Take")}).catch(() => {});
   }
   setTimeout(async () => {
     if (hint === inputHint) inputHint = null;
@@ -185,7 +207,7 @@ globalThis.openBrowserShow = async function () {
   return (await chrome.windows.create({ focused: true })).id;
 };
 
-const newtabMethods = new Set(['listWorkspaces', 'listAgentHistory', 'listEvents']);
+const newtabMethods = new Set(['listWorkspaces', 'listAgentHistory', 'listEvents', 'setInterfaceLanguage']);
 const methods = new Set(['offerCurrentTab','listUploads','grantUpload','revokeUpload','respondDialog','listDownloads','cancelDownload','keepDownload','visualStatus','setPagePixelPermission','listOperations','listEvents', 'listWorkspaces', 'getWorkspace', 'takeControl', 'returnToAgent', 'grantOrigin', 'resolveCredential', 'finishWorkspace']);
 const pending = new Map();
 const queued = [];
@@ -194,11 +216,11 @@ let waiting;
 function hostFailure(request) {
   if (request?.dispatchedAt) return {
     code: 'host_timeout',
-    message: 'open-browser 扩展已收到请求，但本机服务未在时限内返回。请检查服务状态后重试。',
+    message: t("The extension received the request but the local service timed out. Check the service and try again."),
   };
   return {
     code: 'host_unavailable',
-    message: 'open-browser 扩展未连接到本机服务，请先启动应用后重试。',
+    message: t("The extension is disconnected from the local service. Start Open Browser and try again."),
   };
 }
 
@@ -217,6 +239,8 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
     return false;
   }
   const dispatch = async () => {
+    if (message.method === 'setInterfaceLanguage')
+      return forWorkspace('interfaceLanguage', () => hostRequest(message.method, {preference:message.params.preference}));
     if (message.method !== 'offerCurrentTab') return hostRequest(message.method, message.params);
     const {tabId, targetId, origin, workspaceId, accountAlias} = message.params;
     const [active] = await chrome.tabs.query({active:true,lastFocusedWindow:true});

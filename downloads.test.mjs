@@ -1,3 +1,4 @@
+import { t as msg } from './i18n.mjs';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
@@ -101,8 +102,8 @@ test('two Chromium workspaces download distinct PDFs with the same filename, ret
   await ui.goto('chrome-extension://'+extensionId+'/popup.html');
   await ui.locator('#workspaces').selectOption(a.workspaceId);
   await ui.locator('#downloads summary').click();
-  await ui.getByRole('button',{name:'保留文件'}).click();
-  await ui.getByRole('button',{name:'查看保存位置'}).waitFor({timeout:5000});
+  await ui.getByRole('button',{name:msg("Keep file")}).click();
+  await ui.getByRole('button',{name:msg("Show saved location")}).waitFor({timeout:5000});
   const saved = await app.hostCall('keepDownload',entry(a,first.downloadId));
   assert.ok(saved.path.startsWith(path.join(state,'open-browser-deliveries',a.workspaceId,first.downloadId)+path.sep));
   assert.deepEqual(await readFile(saved.path),reports.get('alpha'));

@@ -1,3 +1,4 @@
+import { t } from "./i18n.mjs";
 import { Agent } from 'node:http';
 import { readFileSync } from 'node:fs';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
@@ -22,11 +23,11 @@ export function createMcpServer() {
       const arguments_ = params.arguments ?? {};
       if (['createWorkspace', 'open'].includes(params.name) &&
           (typeof arguments_.name !== 'string' || !arguments_.name.trim()))
-        throw new McpError(ErrorCode.InvalidParams, '创建 Agent 任务时必须提供非空任务名称 name。');
+        throw new McpError(ErrorCode.InvalidParams, t("Supply a non-empty task name when creating an agent workspace."));
       args = checkAgentRequest(params.name, arguments_);
     } catch (error) {
       if (error instanceof McpError) throw error;
-      throw new McpError(ErrorCode.InvalidParams, 'Invalid open-browser tool name or arguments');
+      throw new McpError(ErrorCode.InvalidParams, t("Invalid open-browser tool name or arguments."));
     }
     try {
       if (!api) {
@@ -49,7 +50,7 @@ export function createMcpServer() {
     } catch (error) {
       const detail = error instanceof OpenBrowserError
         ? { code: error.code, message: error.message, ...(error.nextAction ? { nextAction: error.nextAction } : {}) }
-        : { code: 'CLIENT_ERROR', message: '本地服务调用失败。' };
+        : { code: 'CLIENT_ERROR', message: t("The local service call failed.") };
       return { isError: true, content: [{ type: 'text', text: JSON.stringify(detail) }] };
     }
   });

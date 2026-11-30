@@ -2,9 +2,9 @@
 
 function workspaceTitle({ agentName, name, mode }) {
   const agent = agentName || 'Agent';
-  const task = typeof name === 'string' && name.trim() ? name.trim() : '未命名任务';
+  const task = typeof name === 'string' && name.trim() ? name.trim() : globalThis.openBrowserI18n.t("Untitled task");
   const title = agent + ' · ' + task;
-  return mode === 'human' ? '人工 · ' + title : title;
+  return mode === 'human' ? globalThis.openBrowserI18n.t("Human · {0}", title) : title;
 }
 
 function workspaceNeedsName({ name }) {

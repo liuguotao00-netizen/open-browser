@@ -1,3 +1,4 @@
+import { t } from "../i18n.mjs";
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { access, mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
@@ -9,11 +10,7 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const defaultApp = path.join(root, 'dist', 'open-browser.app');
 
 function usage() {
-  console.log(`用法：node desktop/notarize-macos.mjs [app-path] [--zip zip-path] [--dmg dmg-path]
-
-提交并公证 macOS 应用，固化票据后生成可上传的 GitHub ZIP 和可选 DMG。
-凭据优先使用 OPEN_BROWSER_NOTARY_PROFILE，其次使用 App Store Connect API Key，
-最后使用 Apple ID 加应用专用密码。凭据只从环境变量或本机钥匙串读取。`);
+  console.log(t("Usage: node desktop/notarize-macos.mjs [app-path] [--zip zip-path] [--dmg dmg-path]\n\nSubmit the macOS app for notarization, staple its ticket and create the release ZIP and optional DMG. Set OPEN_BROWSER_NOTARY_PROFILE, use an App Store Connect API key, or use an Apple ID and app-specific password. Credentials are read from the environment or local keychain.\n"));
 }
 
 function parseArgs(argv) {
@@ -25,17 +22,17 @@ function parseArgs(argv) {
     if (value === '--help' || value === '-h') return { help: true };
     if (value === '--zip') {
       zip = argv[++index];
-      if (!zip) throw new Error('--zip 需要文件路径。');
+      if (!zip) throw new Error(t("--zip requires a file path."));
       continue;
     }
     if (value === '--dmg') {
       dmg = argv[++index];
-      if (!dmg) throw new Error('--dmg 需要文件路径。');
+      if (!dmg) throw new Error(t("--dmg requires a file path."));
       continue;
     }
-    if (value.startsWith('--')) throw new Error('未知参数：' + value);
+    if (value.startsWith('--')) throw new Error(t("Unknown argument: ") + value);
     if (app !== defaultApp && app !== process.env.OPEN_BROWSER_APP_PATH)
-      throw new Error('只能指定一个应用路径。');
+      throw new Error(t("Specify a single application path."));
     app = value;
   }
   const appArch = app.endsWith('-x64.app') ? 'x64' : app.endsWith('-arm64.app') ? 'arm64' : process.arch;
@@ -64,7 +61,7 @@ async function requirePath(target, label) {
   try {
     await access(target);
   } catch {
-    throw new Error(`${label}不存在：${target}`);
+    throw new Error(t("{0} does not exist: {1}", label, target));
   }
 }
 
@@ -81,22 +78,22 @@ function notaryCredentials() {
   const hasApiKey = Boolean(key || keyId || issuer);
   const hasAppleId = Boolean(appleId || password);
   if (profile && (hasApiKey || hasAppleId || teamId))
-    throw new Error('OPEN_BROWSER_NOTARY_PROFILE 不能和其他凭据模式同时设置。');
+    throw new Error(t("Use OPEN_BROWSER_NOTARY_PROFILE on its own."));
   if (hasApiKey && hasAppleId)
-    throw new Error('API Key 和 Apple ID 公证凭据不能混用。');
+    throw new Error(t("Choose either API key or Apple ID notarization credentials."));
   if (profile) return ['--keychain-profile', profile];
   if (hasApiKey) {
-    if (!key || !keyId) throw new Error('API Key 模式需要 OPEN_BROWSER_NOTARY_KEY 和 OPEN_BROWSER_NOTARY_KEY_ID。');
-    if (!issuer && apiKeyFields === 3) throw new Error('团队 API Key 模式需要 OPEN_BROWSER_NOTARY_ISSUER。');
+    if (!key || !keyId) throw new Error(t("API key mode requires OPEN_BROWSER_NOTARY_KEY and OPEN_BROWSER_NOTARY_KEY_ID."));
+    if (!issuer && apiKeyFields === 3) throw new Error(t("A team API key requires OPEN_BROWSER_NOTARY_ISSUER."));
     const args = ['--key', key, '--key-id', keyId];
     if (issuer) args.push('--issuer', issuer);
     return args;
   }
   if (!appleId && !teamId && !password) {
-    throw new Error('缺少公证凭据。优先设置 OPEN_BROWSER_NOTARY_PROFILE，或提供 API Key，' +
-      '或设置 OPEN_BROWSER_NOTARY_APPLE_ID、OPEN_BROWSER_NOTARY_TEAM_ID 和应用专用密码。');
+    throw new Error(t("Set OPEN_BROWSER_NOTARY_PROFILE, provide an API key, ") +
+      t("or set OPEN_BROWSER_NOTARY_APPLE_ID, OPEN_BROWSER_NOTARY_TEAM_ID and an app-specific password."));
   }
-  if (!appleId || !teamId) throw new Error('Apple ID 模式需要 OPEN_BROWSER_NOTARY_APPLE_ID 和 OPEN_BROWSER_NOTARY_TEAM_ID。');
+  if (!appleId || !teamId) throw new Error(t("Apple ID mode requires OPEN_BROWSER_NOTARY_APPLE_ID and OPEN_BROWSER_NOTARY_TEAM_ID."));
   let resolvedPassword = password;
   if (!resolvedPassword) {
     const service = process.env.OPEN_BROWSER_NOTARY_PASSWORD_SERVICE || 'open-browser-notary';
@@ -105,10 +102,10 @@ function notaryCredentials() {
         'find-generic-password', '-a', appleId, '-s', service, '-w'
       ], { encoding: 'utf8' }).trim();
     } catch {
-      throw new Error(`未找到 Apple ID 应用专用密码。请将密码保存到钥匙串服务 ${service}，或设置 OPEN_BROWSER_NOTARY_PASSWORD。`);
+      throw new Error(t("Store an app-specific password in keychain service {0} or set OPEN_BROWSER_NOTARY_PASSWORD.", service));
     }
   }
-  if (!resolvedPassword) throw new Error('Apple ID 应用专用密码为空。');
+  if (!resolvedPassword) throw new Error(t("The app-specific password is empty."));
   return ['--apple-id', appleId, '--team-id', teamId, '--password', resolvedPassword];
 }
 
@@ -122,9 +119,9 @@ async function main() {
     usage();
     return;
   }
-  if (process.platform !== 'darwin') throw new Error('macOS 公证只能在 macOS 构建机执行。');
-  await requirePath(parsed.app, '应用');
-  if (!parsed.app.endsWith('.app')) throw new Error('公证输入必须是 .app 应用包。');
+  if (process.platform !== 'darwin') throw new Error(t("Run macOS notarization on a Mac."));
+  await requirePath(parsed.app, t("Application"));
+  if (!parsed.app.endsWith('.app')) throw new Error(t("Select an .app bundle for notarization."));
   await requirePath('/usr/bin/codesign', 'codesign');
   await requirePath('/usr/bin/xcrun', 'xcrun');
 
@@ -143,10 +140,10 @@ async function main() {
     try {
       result = JSON.parse(execFileSync(notarytool, args, { encoding: 'utf8', stdio:['ignore','pipe','pipe'] }));
     } catch {
-      throw new Error('Apple 公证提交失败：' + path.basename(archive));
+      throw new Error(t("Apple notarization submission failed: ") + path.basename(archive));
     }
     console.log(path.basename(archive), result.id, result.status);
-    if (result.status !== 'Accepted') throw new Error('Apple 未接受这次公证提交。');
+    if (result.status !== 'Accepted') throw new Error(t("Apple declined the notarization submission."));
     const staplePrefix = stapler === '/usr/bin/xcrun' ? ['stapler'] : [];
     run(stapler, [...staplePrefix, 'staple', target]);
     run(stapler, [...staplePrefix, 'validate', target]);

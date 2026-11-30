@@ -1,56 +1,54 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>open-browser 工作区</title>
+<title data-i18n>Open Browser Workspace</title>
 <link rel="icon" type="image/png" href="icons/open-browser-32.png">
 <link rel="stylesheet" href="popup.css">
-<script defer src="workspace-title.js"></script>
-<script defer src="phase-labels.js"></script>
-<script defer src="popup.js"></script>
+<script type="module" src="page-locale.js"></script>
 </head>
 <body>
-<header><strong><img src="icons/open-browser-48.png" width="24" height="24" alt="">open-browser</strong><span id="status" role="status">正在连接…</span></header>
+<header><strong><img src="icons/open-browser-48.png" width="24" height="24" alt="">open-browser</strong><span data-i18n id="status" role="status">Connecting…</span></header>
 <main>
-<p id="empty" hidden>当前没有活动任务。新标签页会显示 Agent 控制台。</p>
+<p data-i18n id="empty" hidden>No active tasks. Open a new tab to see the Agent Console.</p>
 <section id="adoption" hidden>
 <p id="adopt-site"></p>
-<label for="adopt-task">授权给哪个 Agent 任务</label><select id="adopt-task"></select>
-<label for="adopt-alias">账号别名（选填）</label><input id="adopt-alias" maxlength="48" placeholder="例如：工作账号">
-<label><input type="checkbox" id="resume-tab">重启时恢复上次浏览会话，并继续此页任务</label>
-<div class="action"><button id="adopt" type="button">让 Agent 操作此页</button><button class="secondary" id="adopt-manual" type="button">生成备用授权码</button></div>
-<label id="adopt-result" hidden>将以下授权交给所选 Agent，两分钟内有效<input id="adopt-token" readonly></label>
+<label data-i18n for="adopt-task">Agent task to authorize</label><select id="adopt-task"></select>
+<label data-i18n for="adopt-alias">Account alias (optional)</label><input data-i18n-attrs="placeholder" id="adopt-alias" maxlength="48" placeholder="For example, Work account">
+<label data-i18n><input type="checkbox" id="resume-tab">Restore the last browser session on restart and resume this task</label>
+<div class="action"><button data-i18n id="adopt" type="button">Give this tab to the agent</button><button data-i18n class="secondary" id="adopt-manual" type="button">Generate backup authorization code</button></div>
+<label data-i18n id="adopt-result" hidden>Send this authorization to the selected agent within two minutes<input id="adopt-token" readonly></label>
 </section>
 <section id="workspace" hidden>
 <div id="context-selection" hidden>
-<label for="workspaces">工作区</label><select id="workspaces"></select>
-<label for="pages">标签页</label><select id="pages"></select>
+<label data-i18n for="workspaces">Workspace</label><select id="workspaces"></select>
+<label data-i18n for="pages">Tabs</label><select id="pages"></select>
 </div>
 <p id="page-details"></p>
 <div class="action"><button id="control" type="button"></button></div>
 <div id="dialogs"></div>
 <div id="blocked"></div>
-<details id="uploads"><summary>授权上传文件</summary><p id="upload-origin"></p>
+<details id="uploads"><summary data-i18n>Allow file uploads</summary><p id="upload-origin"></p>
 <input id="upload-file" type="file"><div id="upload-list"></div></details>
-<details id="downloads" hidden><summary>任务下载</summary><div id="download-list"></div></details>
+<details id="downloads" hidden><summary data-i18n>Task downloads</summary><div id="download-list"></div></details>
 <button id="pixel-permission" type="button" class="secondary" hidden></button>
 <p id="visual-status" hidden></p>
-<details><summary>导出错误日志</summary>
-<p>导出当前任务的脱敏失败记录，便于排查问题。</p>
-<button id="diagnostic-export-button" type="button" class="secondary">导出错误日志</button>
-<a id="diagnostic-export" download="open-browser-error-log.json" hidden>下载错误日志</a>
+<details><summary data-i18n>Export error log</summary>
+<p data-i18n>Export redacted failures for this task to help diagnose problems.</p>
+<button data-i18n id="diagnostic-export-button" type="button" class="secondary">Export error log</button>
+<a data-i18n id="diagnostic-export" download="open-browser-error-log.json" hidden>Download error log</a>
 </details>
-<details id="delivery"><summary>结束任务</summary>
-<p>勾选要留给自己的标签，其余任务标签将关闭。</p>
-<div id="keep"></div><button id="finish" type="button">结束</button>
+<details id="delivery"><summary data-i18n>Finish task</summary>
+<p data-i18n>Select the tabs to keep. The other task tabs will close.</p>
+<div id="keep"></div><button data-i18n id="finish" type="button">Finish</button>
 </details>
 </section>
 <form id="credential" hidden>
-<h2>补充凭据</h2>
+<h2 data-i18n>Supply credentials</h2>
 <p id="credential-target"></p>
-<label for="secret">凭据值</label><input id="secret" type="password" autocomplete="off" required>
-<div class="action"><button id="save" type="submit">绑定凭据</button></div>
+<label data-i18n for="secret">Credential value</label><input id="secret" type="password" autocomplete="off" required>
+<div class="action"><button data-i18n id="save" type="submit">Bind credential</button></div>
 </form>
 <p id="notice" role="status" hidden></p>
 </main>

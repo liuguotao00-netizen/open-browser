@@ -136,7 +136,7 @@ export class BrowserService {
     }
   }
 
-  notifyTarget(ws, tab, el, documentId, controlGeneration, origin, actionKind = '操作') {
+  notifyTarget(ws, tab, el, documentId, controlGeneration, origin, actionKind = 'action') {
     if (!this.onActionTarget) return;
     const ticket = Symbol();
     tab.latestTarget = ticket;

@@ -1,3 +1,4 @@
+import { t } from '../i18n.mjs';
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
 import {once} from 'node:events';
@@ -25,7 +26,7 @@ try {
    await panel.waitForFunction(p=>document.querySelector('#pages').value===p,p.pageId);
    await panel.locator('#uploads > summary').click();
    const picker=panel.waitForEvent('filechooser');await panel.locator('#upload-file').click();await (await picker).setFiles({name:file,mimeType:'text/plain',buffer:Buffer.from(bytes)});
-   await panel.getByText('已向 '+origin+' 授权 '+file,{exact:false}).waitFor({timeout:5000});
+   await panel.getByText(t('Granted {0} access to {1} for five minutes.', origin, file),{exact:true}).waitFor({timeout:5000});
    const operationId='qa-op-'+crypto.randomUUID();
    await cli('act',{...p,operationId,documentId:o.documentId,controlGeneration:o.controlGeneration,actions:[{kind:'click',ref:o.elements.find(e=>e.name==='Decide').ref}]});
    let dialog;

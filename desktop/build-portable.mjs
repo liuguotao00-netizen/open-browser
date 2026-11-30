@@ -1,3 +1,4 @@
+import { t } from '../i18n.mjs';
 import { execFileSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { createReadStream } from 'node:fs';
@@ -15,11 +16,11 @@ const platforms = {
 };
 const platform = process.argv[2] || process.platform + '-' + process.arch;
 const spec = platforms[platform];
-if (!spec) throw new Error('Use node desktop/build-portable.mjs linux-x64 or win32-x64');
+if (!spec) throw new Error(t('Use node desktop/build-portable.mjs linux-x64 or win32-x64'));
 const chromeVersion = '159.0.8154.6';
 const nodeVersion = '22.23.5';
 const info = JSON.parse(await readFile(path.join(root, 'node_modules/playwright-core/browsers.json'), 'utf8')).browsers.find(b => b.name === 'chromium');
-if (info.browserVersion !== chromeVersion) throw new Error('Refresh the pinned Chrome archive version and SHA-256.');
+if (info.browserVersion !== chromeVersion) throw new Error(t('Refresh the pinned Chrome archive version and SHA-256.'));
 const playwright = JSON.parse(await readFile(path.join(root, 'node_modules/playwright-core/package.json'), 'utf8'));
 const cache = path.join(root, '.open-browser', 'build-cache', 'portable');
 const output = path.join(root, 'dist');
@@ -83,7 +84,8 @@ try {
     await writeFile(launcher, '#!/bin/sh\nset -eu\nbase=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)\nexec "$base/node/bin/node" "$base/app/service.mjs" --chromium "$@"\n');
     await chmod(launcher, 0o755);
   }
-  await copyFile(path.join(root, 'Docs/跨平台试用与发行.md'), path.join(bundle, 'README.md'));
+  await copyFile(path.join(root, 'Docs/desktop-packages.md'), path.join(bundle, 'README.md'));
+  await copyFile(path.join(root, 'Docs/跨平台试用与发行.md'), path.join(bundle, 'README.zh-CN.md'));
   await copyFile(path.join(root, 'desktop/smoke-portable.mjs'), path.join(bundle, 'verify.mjs'));
   const name = folder + (windows ? '.zip' : '.tar.gz'), archive = path.join(staging, name);
   if (windows) pythonArchive('pack', bundle, archive);

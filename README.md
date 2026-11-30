@@ -15,14 +15,16 @@ open-browser is an open-source desktop browser for agents. It runs locally and s
 - **Run tasks in parallel.** Workspaces progress independently and actions on each page stay in order. The service keeps same-page actions ordered while independent workspaces run concurrently. Use `npm run test:unit` and `npm run test:contract` to reproduce the local regression suites.
 - **Use an existing signed-in tab.** Ask the agent to create a named workspace. Open the extension on the desired open-browser tab, choose that task, and approve control of that tab. The tab stays open when the task finishes.
 - **Share a live task with an agent.** Take over during sign-in, complete the form in place and hand the same tab back with its session intact. For routine sign-ins, bind a credential to the workspace and site so the agent can fill it by reference. [Workspace and handoff guide](Docs/控制台分组与接管方案.md)
-- **Keep Agent input visibly exclusive.** While a workspace is in Agent control, the managed page rejects human page input and shows the existing task border and action cursor. Each Agent action opens a scoped dispatch window, then the page locks again. Use **人工接管** to edit the page yourself and **交回 Agent** to resume.
-- **Pause safely for site verification.** When a site returns a recognized security challenge, the workspace stops Agent actions and shows **需要人工验证**. Take over the visible page, complete the site's own verification, then return control and observe again. open-browser does not hide automation signals or bypass the challenge.
-- **See the work without another dashboard window.** Every new tab opens the local Agent console with active workspaces, agent names, current status and recent operation records. The native task bar keeps only takeover and a one-click **End** action.
+- **Keep Agent input visibly exclusive.** While a workspace is in Agent control, the managed page rejects human page input and shows the existing task border and action cursor. Each Agent action opens a scoped dispatch window, then the page locks again. Use **Take over** to edit the page yourself and **Return to agent** to resume.
+- **Pause safely for site verification.** When a site returns a recognized security challenge, the workspace stops Agent actions and shows **Human verification required**. Take over the visible page, complete the site's own verification, then return control and observe again. open-browser does not hide automation signals or bypass the challenge.
+- **See the work without another dashboard window.** Every new tab opens the local Agent console with active workspaces, agent names, current status and recent operation records. The native task bar keeps only takeover and a one-click **Finish** action.
 - **Delegate only the access a task needs.** Grant read access to an agent that checks results and control access to one that fills forms. Managed tabs have a list of permitted origins. Reading screenshots requires a separate pixel grant. [API types](Docs/open-browser-api.d.ts)
 - **Find out what happened after a disconnect.** The local service keeps the workspace alive when the CLI exits. Look up the receipt by operation ID. If submission is uncertain, check the site's result before retrying. [Evaluation guide](Docs/open-browser任务评测指南.md)
 - **Read delivered results in bounded chunks.** A kept download receives a local manifest and can be read through `readOutput` in 64 KiB chunks. The manifest expires after 24 hours and stays on the local machine.
 
 ## Quick start
+
+The desktop controls, extension, CLI, Skill guide and MCP tool descriptions support English and Simplified Chinese. Choose **Language** in the new-tab Agent Console or the local web console. **Follow system** uses the system language and falls back to English. Choosing **English** or **简体中文** switches the open controls immediately and saves the choice for this profile, including future CLI and MCP sessions. Setting `OPEN_BROWSER_LOCALE=en` or `OPEN_BROWSER_LOCALE=zh-CN` at launch overrides the preference for that process. For example, run `OPEN_BROWSER_LOCALE=zh-CN node cli.mjs skill` to read the Chinese guide.
 
 From the repository root, install the dependencies and dedicated Chromium with Node.js 22.23.5 or later. The first engine installation requires internet access.
 
@@ -37,13 +39,13 @@ To try the control API, run the integration test. It starts a temporary local se
 node --test service.integration.test.mjs
 ```
 
-To open the stable desktop browser, run `npm start`. Use `npm run start:dev` for an isolated development build with separate state, PID, socket, receipts and macOS app identity. The first macOS desktop build requires Xcode command line tools and a Developer ID Application certificate. If you already have a build, open `dist/open-browser.app`. For public GitHub DMG and ZIP releases, set a notarytool profile or CI credentials and run `npm run build:release-macos:arm64` or `npm run build:release-macos:x64`, then run `npm run release:verify-macos`. Windows and Linux support running from source and x64 portable builds. For a headless service, run `node service.mjs --headless`. [Platform prerequisites and packaging](Docs/跨平台试用与发行.md)
+To open the stable desktop browser, run `npm start`. Use `npm run start:dev` for an isolated development build with separate state, PID, socket, receipts and macOS app identity. The first macOS desktop build requires Xcode command line tools and a Developer ID Application certificate. If you already have a build, open `dist/open-browser.app`. For public GitHub DMG and ZIP releases, set a notarytool profile or CI credentials and run `npm run build:release-macos:arm64` or `npm run build:release-macos:x64`, then run `npm run release:verify-macos`. Windows and Linux support running from source and x64 portable builds. For a headless service, run `node service.mjs --headless`. [Platform prerequisites and packaging](Docs/desktop-packages.md)
 
 ## Try a handoff
 
 1. Use the CLI or SDK to open a local test page that requires a credential. The task appears in the browser's native Agent group and in the new-tab console.
-2. Select the waiting page and choose **人工接管** in the bottom bar or extension. Complete the form in the original tab, then choose **交回 Agent**.
-3. The Agent observes the current document again and continues with the existing session. The one-click **结束** action closes the active task group while keeping any result tabs you selected.
+2. Select the waiting page and choose **Take over** in the bottom bar or extension. Complete the form in the original tab, then choose **Return to agent**.
+3. The Agent observes the current document again and continues with the existing session. The one-click **Finish** action closes the active task group while keeping any result tabs you selected.
 
 ## Privacy and accounts
 

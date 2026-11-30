@@ -21,25 +21,26 @@ function showRunning(tabId, running) {
 }
 
 const actionStates = {
-  running: ['▶', '#1556b0', '执行中'],
-  queued: ['…', '#6757a4', '排队中'],
-  actionability: ['⌁', '#1556b0', '检查目标'],
-  dispatching: ['▶', '#1556b0', '正在派发'],
-  waiting: ['…', '#6757a4', '等待页面'],
-  verifying: ['✓', '#526675', '核对结果'],
-  needs_credential: ['!', '#a72f24', '等待凭据'],
-  needs_human_verification: ['!', '#a75d08', '需要人工验证'],
-  needs_visual_permission: ['!', '#a75d08', '需要授权截图'],
-  completed: ['✓', '#526675', '已完成'],
-  failed: ['!', '#a72f24', '执行失败'],
-  outcome_unknown: ['?', '#a75d08', '结果待核实'],
-  cancelled: ['−', '#626977', '已取消'],
-  idle: ['·', '#626977', '等待指令'],
-  human: ['人', '#176344', '人工控制'],
-  transferring: ['↔', '#926407', '交接中'],
+  running: ['▶', '#1556b0', "Running"],
+  queued: ['…', '#6757a4', "In queue"],
+  actionability: ['⌁', '#1556b0', "Checking target"],
+  dispatching: ['▶', '#1556b0', "Dispatching"],
+  waiting: ['…', '#6757a4', "Waiting for page"],
+  verifying: ['✓', '#526675', "Checking result"],
+  needs_credential: ['!', '#a72f24', "Waiting for credentials"],
+  needs_human_verification: ['!', '#a75d08', "Human verification required"],
+  needs_visual_permission: ['!', '#a75d08', "Screenshot permission required"],
+  completed: ['✓', '#526675', "Completed"],
+  failed: ['!', '#a72f24', "Action failed"],
+  outcome_unknown: ['?', '#a75d08', "Outcome unknown"],
+  cancelled: ['−', '#626977', "Cancelled"],
+  idle: ['·', '#626977', "Waiting for instructions"],
+  human: ["H", '#176344', "Human in control"],
+  transferring: ['↔', '#926407', "Transferring"],
 };
 
 async function writeAction(tabId, record) {
+  await localeReady;
   const key = tabKey(tabId);
   if (!record) {
     showRunning(tabId, false);
@@ -47,7 +48,7 @@ async function writeAction(tabId, record) {
     if (!await chrome.tabs.get(tabId).catch(() => null)) return;
     await Promise.all([
       chrome.action.setPopup({ tabId, popup: defaultPopup }),
-      chrome.action.setTitle({ tabId, title: 'open-browser 工作区' }),
+      chrome.action.setTitle({ tabId, title: t("Open Browser Workspace") }),
       chrome.action.setBadgeText({ tabId, text: '' }),
     ]);
     return;
@@ -57,13 +58,13 @@ async function writeAction(tabId, record) {
   showRunning(tabId, ['running', 'actionability', 'dispatching', 'waiting', 'verifying'].includes(phase));
   const [text, color, status] = actionStates[phase] || actionStates.idle;
   const panel = phase === 'needs_credential' || phase === 'needs_human_verification' || phase === 'needs_visual_permission' || phase === 'transferring' || !record.controlGeneration;
-  const steps = { click: '点击', fill: '填写', fillCredential: '填写凭据' };
-  const step = phase === 'running' && record.dispatchState ? (record.dispatchState === 'dispatched' ? '已派发' : '等待页面') : phase === 'running' ? steps[record.stepKind] : '';
-  const hint = record.mode === 'human' ? '点击交回 Agent' : panel ? '点击打开工作区面板' : '点击接管';
+  const steps = { click: t("Click"), fill: t("Fill"), fillCredential: t("Fill credential") };
+  const step = phase === 'running' && record.dispatchState ? (record.dispatchState === 'dispatched' ? t("Dispatched") : t("Waiting for page")) : phase === 'running' ? steps[record.stepKind] : '';
+  const hint = record.mode === 'human' ? t("Click to return control to the agent") : panel ? t("Click to open the workspace panel") : t("Click to take over");
   await Promise.all([
-    chrome.action.setBadgeText({ tabId, text }),
+    chrome.action.setBadgeText({ tabId, text: t(text) }),
     chrome.action.setBadgeBackgroundColor({ tabId, color }),
-    chrome.action.setTitle({ tabId, title: (record.agentName || 'Agent') + ' · ' + (step || status) + ' · ' + hint }),
+    chrome.action.setTitle({ tabId, title: (record.agentName || 'Agent') + ' · ' + (step || t(status)) + ' · ' + hint }),
     chrome.action.setPopup({ tabId, popup: panel ? defaultPopup : '' }),
   ]);
 }
@@ -105,7 +106,11 @@ chrome.tabs.onRemoved.addListener(tabId => {
 
 async function openWorkspacePanel(tabId, delivery = false) {
   const url = chrome.runtime.getURL(defaultPopup) + (Number.isInteger(tabId) ? '#tab-' + tabId + (delivery ? '-delivery' : '') : '');
-  await chrome.windows.create({ url, type: 'popup', width: 380, height: 510, focused: true });
+  const size = {width:380, height:510};
+  const panel = await chrome.windows.create({ url, type: 'popup', ...size, focused: true });
+  // Chromium can apply its startup window size to a newly created popup.
+  if (panel.width !== size.width || panel.height !== size.height)
+    await chrome.windows.update(panel.id, size);
 }
 
 const toggling = new Set();
@@ -132,7 +137,7 @@ async function clickTabAction(tab) {
 
 chrome.action.onClicked.addListener(clickTabAction);
 chrome.runtime.onInstalled.addListener(() => {
-  chrome.contextMenus.create({ id: 'workspace-panel', title: '工作区面板', contexts: ['action'] });
+  chrome.contextMenus.create({ id: 'workspace-panel', title: t("Workspace panel"), contexts: ['action'] });
 });
 chrome.contextMenus.onClicked.addListener((info, tab) => {
   if (info.menuItemId === 'workspace-panel') void openWorkspacePanel(tab?.id);

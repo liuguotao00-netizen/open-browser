@@ -1,8 +1,15 @@
-'use strict';
+import { errorLabel, kinds, modes, phases } from './phase-labels.js';
+
+const { t } = globalThis.openBrowserI18n;
 
 const el = id => document.getElementById(id);
-const phases = globalThis.openBrowserPhaseLabels;
-const modes = globalThis.openBrowserModeLabels;
+const showLanguage = globalThis.openBrowserI18n.bindLanguageSelect(el('interface-language'),
+  preference => call('setInterfaceLanguage', {preference}), notify);
+
+export function updateLanguage(settings) {
+  showLanguage(settings);
+  void refresh();
+}
 
 async function call(method, params = {}) {
   const reply = await chrome.runtime.sendMessage({ method, params });
@@ -18,19 +25,16 @@ function notify(message) {
 
 function friendlyError(error) {
   const code = error?.message || '';
-  if (code === 'host_unavailable' || code === 'host_timeout') return code === 'host_timeout'
-    ? 'open-browser 已收到请求，但服务响应超时，请检查应用后重试。'
-    : 'open-browser 服务未连接，请先启动应用后点击刷新。';
-  if (code === 'extension_worker_timeout') return 'open-browser 扩展响应超时，请重新加载扩展或重启应用。';
-  if (code === 'extension_unavailable') return 'open-browser 工作区扩展未运行，请重新启动应用。';
-  return code || '暂时无法读取 Agent 状态，请点击刷新重试。';
+  if (code === 'extension_worker_timeout') return t("The extension timed out. Reload it or restart Open Browser.");
+  if (code === 'extension_unavailable') return t("The workspace extension is offline. Restart Open Browser.");
+  return errorLabel(code) || t("Could not read agent status. Click Refresh to try again.");
 }
 
 function stateLabel(workspace) {
-  if (workspace.activity?.needsHumanVerification) return '需要人工验证';
-  if (workspace.activity?.needsVisualPermission) return '需要授权截图';
-  if (workspace.activity?.needsCredential) return '等待凭据';
-  return modes[workspace.mode] || phases[workspace.activity?.current?.phase] || phases[workspace.activity?.phase] || '待命';
+  if (workspace.activity?.needsHumanVerification) return t("Human verification required");
+  if (workspace.activity?.needsVisualPermission) return t("Screenshot permission required");
+  if (workspace.activity?.needsCredential) return t("Waiting for credentials");
+  return modes[workspace.mode] || phases[workspace.activity?.current?.phase] || phases[workspace.activity?.phase] || t("Idle");
 }
 
 const formatWorkspaceTitle = globalThis.openBrowserWorkspaceTitle;
@@ -44,10 +48,10 @@ function line(text, className = '') {
 }
 
 function eventLabel(event) {
-  const state = event.state || 'unknown';
-  const steps = Number.isInteger(event.completedSteps) ? ` · ${event.completedSteps} 步` : '';
+  const state = event.state || t("Unknown");
+  const steps = Number.isInteger(event.completedSteps) ? t(" · Steps: {0}", event.completedSteps) : '';
   const operation = event.operationId ? ` · ${event.operationId.slice(0, 8)}` : '';
-  return `${event.kind || '事件'} · ${phases[state] || state}${steps}${operation}`;
+  return `${kinds[event.kind] || event.kind || t("Event")} · ${phases[state] || modes[state] || state}${steps}${operation}`;
 }
 
 async function showEvents(workspaceId, host) {
@@ -58,13 +62,13 @@ async function showEvents(workspaceId, host) {
     return;
   }
   timeline.hidden = false;
-  timeline.replaceChildren(line('正在读取记录…', 'detail'));
+  timeline.replaceChildren(line(t("Loading activity…"), 'detail'));
   try {
     const result = await call('listEvents', { workspaceId, after: 0, limit: 24 });
     const events = result?.events || [];
     timeline.replaceChildren(...(events.length
       ? events.map(event => line(eventLabel(event), 'timeline-row'))
-      : [line('暂无可显示的脱敏事件。', 'detail')]));
+      : [line(t("No redacted events to show."), 'detail')]));
   } catch (error) {
     timeline.replaceChildren(line(friendlyError(error), 'detail'));
   }
@@ -74,13 +78,13 @@ function recordButton(workspaceId, host) {
   const button = document.createElement('button');
   button.type = 'button';
   button.className = 'quiet record-button';
-  button.textContent = '查看记录';
+  button.textContent = t("View activity");
   button.onclick = () => void showEvents(workspaceId, host);
   return button;
 }
 
 function renderWorkspaces(items) {
-  el('workspace-count').textContent = items.length ? `${items.length} 个` : '';
+  el('workspace-count').textContent = items.length ? t("Workspaces: {0}", items.length) : '';
   el('empty').hidden = items.length > 0;
   el('workspaces').replaceChildren(...items.map(workspace => {
     const card = document.createElement('article');
@@ -90,11 +94,11 @@ function renderWorkspaces(items) {
     const status = line(stateLabel(workspace), 'state');
     const current = workspace.activity?.current;
     const detail = line(current
-      ? `${current.kind || '操作'} · ${current.completedSteps || 0}/${current.totalSteps || 0} 步`
-      : `${workspace.pages?.length || 0} 个页面 · 暂无正在执行的操作`, 'detail');
+      ? t("{0} · Steps: {1}/{2}", kinds[current.kind] || current.kind || t("Action"), current.completedSteps || 0, current.totalSteps || 0)
+      : t("Pages: {0} · No action in progress", workspace.pages?.length || 0), 'detail');
     const agent = line(workspace.agentName || 'Agent', 'agent-name');
     card.append(title, agent, status, detail);
-    if (needsTaskName(workspace)) card.append(line('请为此任务命名', 'name-hint'));
+    if (needsTaskName(workspace)) card.append(line(t("Name this task"), 'name-hint'));
     const timeline = document.createElement('div');
     timeline.className = 'timeline';
     timeline.hidden = true;
@@ -104,29 +108,29 @@ function renderWorkspaces(items) {
 }
 
 function operationLabel(operation) {
-  if (!operation) return '暂无操作记录';
+  if (!operation) return t("No actions recorded");
   const phase = operation.phase || operation.state;
-  const progress = operation.totalSteps ? `${operation.completedSteps || 0}/${operation.totalSteps} 步` : `${operation.completedSteps || 0} 步`;
-  return `${operation.kind || '操作'} · ${phases[phase] || phase} · ${progress}`;
+  const progress = operation.totalSteps ? t("Steps: {0}/{1}", operation.completedSteps || 0, operation.totalSteps) : t("Steps: {0}", operation.completedSteps || 0);
+  return `${kinds[operation.kind] || operation.kind || t("Action")} · ${phases[phase] || phase} · ${progress}`;
 }
 
 function formatTime(value) {
   if (!Number.isFinite(value) || value <= 0) return '';
-  return new Intl.DateTimeFormat('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }).format(value);
+  return new Intl.DateTimeFormat(globalThis.openBrowserI18n.locale, { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }).format(value);
 }
 
 function renderHistory(items) {
-  el('history-count').textContent = items.length ? `${items.length} 条` : '';
+  el('history-count').textContent = items.length ? t("Records: {0}", items.length) : '';
   el('history-empty').hidden = items.length > 0;
   el('history').replaceChildren(...items.map(item => {
     const row = document.createElement('article');
     row.className = 'history-row';
     const main = document.createElement('div');
     main.append(line(formatWorkspaceTitle(item), 'history-title'), line(operationLabel(item.recentOperation), 'detail'));
-    if (needsTaskName(item)) main.append(line('请为此任务命名', 'name-hint'));
+    if (needsTaskName(item)) main.append(line(t("Name this task"), 'name-hint'));
     const meta = document.createElement('div');
     meta.className = 'history-meta';
-    meta.append(line(phases[item.state] || item.state || '已完成', `history-state ${item.state || ''}`));
+    meta.append(line(phases[item.state] || item.state || t("Completed"), `history-state ${item.state || ''}`));
     const time = formatTime(item.updatedAt || item.createdAt);
     if (time) meta.append(line(time, 'detail'));
     const timeline = document.createElement('div');
@@ -148,10 +152,10 @@ async function refresh() {
     ]);
     renderWorkspaces(workspaces);
     renderHistory(history);
-    el('status').textContent = '本机服务已连接';
+    el('status').textContent = t("Local service connected");
     notify('');
   } catch (error) {
-    el('status').textContent = '服务未连接';
+    el('status').textContent = t("Service disconnected");
     notify(friendlyError(error));
   }
 }
@@ -167,9 +171,7 @@ el('copy-prompt').onclick = async () => {
     el('agent-prompt').setSelectionRange(0, 0);
   }
   const button = el('copy-prompt');
-  const label = button.textContent;
-  button.textContent = '已复制';
-  setTimeout(() => { button.textContent = label; }, 1600);
+  button.textContent = t("Copied");
+  setTimeout(() => { button.textContent = t("Copy prompt"); }, 1600);
 };
-void refresh();
 setInterval(() => void refresh(), 5000);

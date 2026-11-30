@@ -1,3 +1,4 @@
+#import "OBLocalization.h"
 #import "OBPageView.h"
 
 @interface OBPageView ()
@@ -26,7 +27,7 @@
         _events = [NSMutableArray array];
         [self setAccessibilityElement:YES];
         [self setAccessibilityRole:NSAccessibilityImageRole];
-        [self setAccessibilityLabel:@"工作区网页"];
+        [self setAccessibilityLabel:OBLocalizedString(@"Workspace web page")];
         [self setAccessibilityIdentifier:@"open-browser-workspace-page"];
     }
     return self;

@@ -24,6 +24,8 @@ open-browser 是一个本机运行的开源 Agent 浏览器，自带 Chromium。
 
 ## 快速开始
 
+桌面控件、扩展、CLI、Skill 指南和 MCP 工具说明均支持简体中文和英文。在新标签页 Agent 控制台或本地网页控制台的「语言」中可选「跟随系统」「简体中文」或「English」。跟随系统时，其他语言回退到英文。切换后已打开的控件立即更新，选择保存在当前配置中，新启动的 CLI 和 MCP 也会读取。要为单次启动指定语言，可设置 `OPEN_BROWSER_LOCALE=zh-CN` 或 `OPEN_BROWSER_LOCALE=en`。例如，运行 `OPEN_BROWSER_LOCALE=en node cli.mjs skill` 可阅读英文指南。
+
 在仓库根目录使用 Node.js 22.23.5 或更新版本安装依赖和项目专用的 Chromium。首次安装需要联网。
 
 ```sh

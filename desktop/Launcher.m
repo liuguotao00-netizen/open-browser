@@ -1,3 +1,4 @@
+#import "OBLocalization.h"
 #import <AppKit/AppKit.h>
 #import <signal.h>
 #import "OBControlBar.h"
@@ -19,6 +20,9 @@
     NSURL *app = [resources URLByAppendingPathComponent:@"app"];
     self.service = [NSTask new];
     self.service.currentDirectoryURL = app;
+    NSMutableDictionary *environment = [NSProcessInfo.processInfo.environment mutableCopy];
+    environment[@"OPEN_BROWSER_SYSTEM_LOCALE"] = NSBundle.mainBundle.preferredLocalizations.firstObject ?: @"en";
+    self.service.environment = environment;
     self.service.executableURL = [resources URLByAppendingPathComponent:@"node/bin/node"];
     self.service.arguments = @[[app URLByAppendingPathComponent:@"service.mjs"].path, @"--chromium", @"--desktop-bar"];
     NSPipe *output = [NSPipe pipe];
@@ -34,7 +38,7 @@
             [owner.bar stop];
             owner.ready = NO;
             if (owner.quitting) { [NSApp replyToApplicationShouldTerminate:YES]; return; }
-            if (task.terminationStatus != 0) [owner showError:@"本机浏览器服务已退出。请检查是否已从源码启动同一服务。"];
+            if (task.terminationStatus != 0) [owner showError:OBLocalizedString(@"The local browser service exited. Check whether a service started from source is already running.")];
             [NSApp terminate:nil];
         });
     };
@@ -77,7 +81,11 @@
                     if (!self.service.running || self.quitting) return;
                     NSDictionary *event = [message isKindOfClass:NSDictionary.class] ? message : nil;
                     if (ready || [event[@"ready"] isEqual:@YES]) self.ready = YES;
-                    if ([event[@"event"] isEqual:@"desktop.bar"]) [self.bar update:event[@"bar"]];
+                    if ([event[@"event"] isEqual:@"desktop.bar"]) {
+                        NSString *language = [event[@"locale"] isEqual:@"zh-CN"] ? @"zh-Hans" : @"en";
+                        [NSUserDefaults.standardUserDefaults registerDefaults:@{@"OpenBrowserServiceLanguage":language}];
+                        [self.bar update:event[@"bar"]];
+                    }
                 });
             }
             [line setLength:0]; skip = NO;

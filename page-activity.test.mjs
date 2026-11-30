@@ -1,3 +1,4 @@
+import { t as msg } from './i18n.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { launchBrowser } from './control.mjs';
@@ -27,12 +28,12 @@ test('agent activity labels remain readable and disappear with the active input'
   await runningEdge.waitFor();
   assert.equal(await runningEdge.evaluate(el => getComputedStyle(el).pointerEvents), 'none');
   assert.equal(await page.evaluate(() => document.elementFromPoint(1, 1)?.closest?.('[data-open-browser-activity]') || null), null);
-  assert.equal(await cursor.textContent(), 'Agent · 点击');
+  assert.equal(await cursor.textContent(), 'Agent · ' + msg('Click'));
   assert.equal(await cursor.evaluate(el => getComputedStyle(el).clipPath), 'none');
   assert.equal(await cursor.evaluate(el => getComputedStyle(el).transitionDuration), '0s');
   const firstCursor = await cursor.elementHandle();
   target(615, 'hover');
-  await page.waitForFunction(() => document.querySelector('[data-open-browser-agent-cursor]')?.textContent.includes('悬停'));
+  await page.waitForFunction(label => document.querySelector('[data-open-browser-agent-cursor]')?.textContent.includes(label), msg('Hover'));
   assert.ok(await firstCursor.evaluate(el => el.isConnected));
   assert.ok(await cursor.evaluate(el => el.lastElementChild.getBoundingClientRect().right <= innerWidth));
   update('agent', 'first', false);

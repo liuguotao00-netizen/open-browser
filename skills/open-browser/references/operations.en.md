@@ -1,0 +1,54 @@
+# Operations and permissions
+
+## Page ownership and input
+
+In agent mode, the managed page blocks human pointer, touch and keyboard input. The service opens a short dispatch window for each agent action and locks the page again once it finishes. The address bar, tabs and workspace bar remain usable. Click **Take over** to edit the page and **Return to agent** to hand it back. Observe the page again after handoff.
+
+Read `getWorkspace.security.inputGuard` for the active implementation. The `native` guard requires the patched Chromium build. The `fallback` guard implements the same handoff using a capture layer on the managed page. Set `OPEN_BROWSER_INPUT_GUARD=off` only when intentionally diagnosing the guard.
+
+A single-tab grant covers the selected task and site. The original tab stays open at finish. Call `previewFinish` to inspect `keptPageIds` and `closedPageIds`, then pass the same selection and `previewId` to `finishWorkspace`. If the service reports `finish_preview_changed`, preview the current selection again.
+
+The macOS desktop app groups task pages in native Chromium tab groups. Workspaces in the same application profile share sign-in state for the same site. Check the account shown on the page. Use the page handles belonging to the task. For a sign-in popup, find the child by `openerPageId` and `openedByOperationId`. Script workers follow the managed-page policy.
+
+Supply `agentName` or set `OPEN_BROWSER_AGENT_NAME` to identify the creator. MCP uses the client's handshake title or name. CLI and SDK recognize a Codex session, otherwise they display CLI and SDK respectively. The service verifies access separately. To use distinct site accounts, set the same `OPEN_BROWSER_PROFILE` on each matching service and client. Each profile has its own Chromium data, service and receipts. Use `profileId` when creating a workspace to verify the selected profile, or use `new OpenBrowserClient({profileId:'work'})` to connect to that running instance. A paired client selects its token with `OPEN_BROWSER_CLIENT_TOKEN_FILE`. See the repository README for pairing, delegation and revocation.
+
+## Controls, waits and receipts
+
+- Locate a control with `observe.locator`, for example `{"role":"button","name":"Save","within":{"role":"region","name":"Order B"}}`. Only `match.status:"unique"` returns an actionable ref. For multiple matches, inspect the containers in `match.candidates` and narrow the locator. A modal’s title and bounds appear in `foreground`. The actionable controls belong to that foreground.
+- For `select`, use the combobox ref and an option value from the current observation. Controls can expose `checked`, `pressed`, `expanded` and `selected`. The first two can be `"mixed"`. Send `{"kind":"setChecked","ref":"…","checked":true}` to request a specific state and read it back from the observation or `delta.changed`.
+- A wait can match visible `text`, a full `url`, or an `element:{role,name}` with expected control state. Use `absent:{role,name}` to wait for a control to disappear. Per-step `timeoutMs` is 1–10000 ms. The top-level operation budget is 1–60000 ms including queue time. Batch a click and its expected outcome. For navigation use `{"kind":"wait","navigation":"commit","timeoutMs":3000}` and check `navigation` for `document_committed`, `same_document` or `not_committed`. After a dispatched submission times out, check the site and receipt before retrying.
+- Request `observeAfter:"full"` for an observation or `"delta"` for changed text and controls. A new document or baseline can yield a full observation. Observe again after a generation change or when reading a historical receipt. Use `includeFrames:true` for visible first-level frame text on approved origins. Use `frameControls:true` for `frames[].elements[].ref` and observe again if the frame reloads.
+- If `truncated:true`, pass the returned `nextCursor` as `cursor` with the same page handle. Use `name` for substring matching, `region:{x,y,width,height}` for a viewport CSS-pixel region, and `limit` from 1 to 180. Restart observation after `stale_cursor`. For `target_obscured`, inspect the current obstacle and wait for it to clear before acting with a new operation ID. For `inspect_before_retry`, check the site outcome first.
+- Use `capabilities` for the running service's methods and limits, and `--schema` for the CLI schema. `diagnoseOperation` accepts `workspaceId` and `operationId` and returns the completed step count, dispatch status, failure class and a next action. The workspace panel can export a redacted error log. For `check_site_result`, check the actual site result.
+
+## Canvases and pixels
+
+`canvasSnapshot` reads rendered React Flow nodes and edges, marked-up chat messages and download labels. Compare `snapshotVersion` after an action. Content or control generation changes the version. If the adapter reports `unsupported`, use ordinary observations or authorized pixels.
+
+Check `capabilities`. A task owner requests screenshot permission from the selected tab’s extension using **Allow screenshots for this task**. The user can revoke the grant there. For delegated clients, a local administrator grants pixel access to the workspace, principal and origin via `admin.setPixelPermission`.
+
+Call `captureVisual` with the handle and an optional `region:{x,y,width,height}` or current control `ref`. The PNG starts at viewport CSS coordinates `clip.x,clip.y`. The `frameId` is single-use and expires in eight seconds. Pass the same document and control generation to `act`, for example `{"kind":"spatial","frameId":"FRAME_ID","action":{"type":"click","x":50,"y":50}}`. Other input types are hover, tap, drag (`toX/toY`), scroll (`deltaX/deltaY`), key (`keys`) and text (`text`). Forms and private regions are masked. Sign in using semantic refs. Recapture on `stale_visual_frame` and verify a site's outcome on `outcome_unknown`.
+
+For continuously redrawing single-canvas games such as Godot, pass `liveCanvas:true` to `captureVisual`. Input must hit the same canvas. Keyboard input also requires it to have focus. Ordinary frames are checked for pixel changes.
+
+## Popups, dialogs, uploads and downloads
+
+For a popup opened by a managed click on an approved HTTP(S) site, use `openedPageIds` in the receipt. For a delayed popup, inspect `getWorkspace` to identify the child opened by that operation.
+
+Before an action, save `eventCursor.nextCursor`. Call `waitForEvent` with the page handle, `after`, `kind` (popup, download or dialog), optional `operationId` and `timeoutMs` of 1–10000. You can start waiting before clicking. A timeout returns `event:null` and the original cursor can be reused. On success, continue from `nextCursor`. The event’s `resourceId` identifies the child page, download or dialog. Omit the operation filter for an asynchronous download attributed only to a page. Read-only delegates can view events.
+
+For a native dialog, check `getWorkspace.pendingDialogs` for page, operation, origin and type. With control of the page, use `respondDialog` with `workspaceId`, `pageId`, `dialogId`, `controlGeneration` and `accept`. Prompts also take `text`. Answer each dialog once. A user can take over and respond in the extension. Playwright cannot identify the initiating frame for these dialogs and the service cancels dialogs from multi-origin frame trees.
+
+For an upload, the user selects a file in the extension after checking the page and origin. Retrieve the `fileId` with `listUploads`. Send `{"kind":"upload","ref":"CURRENT_PICKER_REF","fileId":"GRANTED_ID"}` with `act`. A grant permits one file of at most 8 MiB, scoped to the page, document, origin and control generation. It expires after five minutes and is consumed on dispatch to the site. Verify uncertain results before retrying.
+
+Call `listDownloads` and distinguish files with the same name by `downloadId`. Cancelling requires workspace control. The user keeps desired files in the workspace panel before delivery. Use the path shown in the panel. `listOutputs` then returns local manifests. Read base64 chunks with `readOutput`, using `offset`, `limit` of up to 64 KiB and `nextOffset`. Outputs are retained for 24 hours by default. Manifests exclude credentials and page body text.
+
+## Site workflows, delivery and recovery
+
+Adapt the [sign-in and export](../workflows/login-export.json) or [upload and verify](../workflows/upload-verify.json) template to the exact site origin, control roles, names and success criteria. Call `runWorkflow` with the page handle, current `documentId`, `controlGeneration`, unique `operationId`, `workflow` and run-specific `bindings`, e.g. `{"attachment":"GRANTED_FILE_ID"}` or `{"password":"BOUND_CREDENTIAL_REF"}`. Templates contain parameter names. The service observes and checks origin and control on each step. Check `getOperation` for completed steps on `target_ambiguous`, `target_missing` or `workflow_origin_changed`. For an export, also verify the download receipt.
+
+Inspect `observe.blockedRequests` or `getWorkspace.blockedOrigins` for origin and resource type. Once in control, grant a recorded origin via `grantOrigin` using the latest `controlGeneration`, full `origin` and `scope`. The `resource` scope permits passive images, fonts, styles and media. The `navigation` scope permits documents and scripts. Observe again or rerun the original operation after granting access.
+
+Call `finishWorkspace` with `workspaceId`, a unique `operationId` and `keepPageIds`. Selected pages become ordinary tabs. The other managed pages close. Retry with the same operation ID and page selection. Verify an `outcome_unknown` on the site. The user can also select tabs to keep in the workspace panel. Ordinary tabs opened outside the workspace need no cleanup.
+
+Use `listOperations` and `listEvents` after completion. Page through events with `after`, `limit` and `nextCursor`. The default history retention period is seven days. Choose random operation IDs to keep account names, URLs and content out of history. After an interruption, use `getRecoverySummary`. Reobserve pages marked `observe`, check the site for `verify_site`, and recognize `already_completed` as a recorded completion. `handle_unavailable` means the old handle is invalid. Delivery receipts list kept tabs in `keptPageIds`, confirmed download IDs in `deliveries` and readable outputs in `outputs`. Page through receipts using `nextCursor` as `after`, and through objects using `nextObjectCursor` as `objectsAfter`.

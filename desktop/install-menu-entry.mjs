@@ -13,6 +13,8 @@ const executable = path.join(folder, 'open-browser').replace(/["`$\\]/g, '\\$&')
 const icon = path.join(folder, 'app/browser-extension/icons/open-browser-128.png');
 const content = [
   '[Desktop Entry]', 'Type=Application', 'Name=open-browser',
+  'Comment=Browse with agents and take over a task in its tab',
+  'Comment[zh_CN]=与 Agent 一起浏览网页，随时在标签页接管任务',
   'Exec="' + escapeValue(executable) + '"', 'Icon=' + escapeValue(icon),
   'Terminal=false', 'Categories=Network;WebBrowser;', 'StartupWMClass=open-browser', '',
 ].join('\n');

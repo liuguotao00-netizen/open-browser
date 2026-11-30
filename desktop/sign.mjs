@@ -1,3 +1,4 @@
+import { t } from "../i18n.mjs";
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
@@ -60,9 +61,9 @@ export function signingIdentity(requested = process.env.OPEN_BROWSER_SIGN_IDENTI
   const matches = identities.filter(([, hash, name]) => name.startsWith('Developer ID Application:') &&
     (!requested || hash === requested.trim().toUpperCase() || name === requested.trim()));
   if (matches.length !== 1) throw new Error(
-    'macOS 构建需要稳定的签名身份。请在构建钥匙串中安装有效的 Developer ID Application 证书及配对私钥。' +
-    '可用 security find-identity -v -p codesigning 查看身份。' +
-    '有多项 Developer ID Application 身份时，请将 OPEN_BROWSER_SIGN_IDENTITY 设为完整证书名称或其 40 位 SHA-1。');
+    t("Install a valid Developer ID Application certificate and its private key in the build keychain.") +
+    t("List identities with security find-identity -v -p codesigning.") +
+    t("If multiple Developer ID Application identities are available, set OPEN_BROWSER_SIGN_IDENTITY to the full certificate name or its 40-character SHA-1."));
   return matches[0][1];
 }
 
@@ -85,7 +86,7 @@ export function verifyUpgrade(previous, candidate) {
   for (const [origin, target] of [[previous, candidate], [candidate, previous]]) {
     const output = execFileSync('/usr/bin/codesign', ['-d', '-r-', origin], { encoding: 'utf8' });
     const line = output.split('\n').find(value => value.startsWith('designated => '));
-    if (!line) throw new Error('无法读取现有版本的签名要求。');
+    if (!line) throw new Error(t("Could not read the previous version's signing requirement."));
     const requirement = line.slice('designated => '.length);
     execFileSync('/usr/bin/codesign', ['--verify', '-R', '=' + requirement, target], { stdio: 'inherit' });
   }

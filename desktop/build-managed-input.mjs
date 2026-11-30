@@ -1,3 +1,4 @@
+import { t } from '../i18n.mjs';
 // Build the Dev engine in an already synced Chromium checkout on its native OS.
 import { execFileSync } from 'node:child_process';
 import { existsSync, realpathSync } from 'node:fs';
@@ -7,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 const revision = '98a2592026af8d673b9fa83b626ac68bdf4ae78a';
 const patch = fileURLToPath(new URL('./patches/chromium-managed-input.patch', import.meta.url));
 const arg = process.argv[2];
-if (!arg || process.argv.length !== 3) throw Error('Usage: node desktop/build-managed-input.mjs <chromium-src>');
+if (!arg || process.argv.length !== 3) throw Error(t('Usage: node desktop/build-managed-input.mjs <chromium-src>'));
 const src = realpathSync(arg);
 const run = (file, args, options = {}) => execFileSync(file, args, {cwd:src, stdio:'inherit', ...options});
 const head = run('git', ['rev-parse', 'HEAD'], {stdio:'pipe', encoding:'utf8'}).trim();

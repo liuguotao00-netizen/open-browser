@@ -1,3 +1,4 @@
+import { t } from "../i18n.mjs";
 import { randomBytes } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -6,7 +7,7 @@ import { pathToFileURL } from 'node:url';
 export async function initialize(directory) {
   const home = path.resolve(directory);
   if (Buffer.byteLength(path.join(home, 'node-a/open-browser.sock')) >= 100)
-    throw new Error('请选择较短的托管数据目录，以容纳 Unix socket 路径。');
+    throw new Error(t("Choose a shorter hosted data directory for the Unix socket path."));
   await mkdir(path.dirname(home), { recursive: true });
   await mkdir(home, { mode: 0o700 });
   const token = async name => {

@@ -1,3 +1,4 @@
+import { t as msg } from './i18n.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {once} from 'node:events';
@@ -45,14 +46,14 @@ test('file grants bind exact bytes to their workspace, document and origin', asy
         await panel.locator('#workspaces').selectOption(a.page.workspaceId);
         await panel.waitForFunction(id=>document.querySelector('#pages').value===id,a.page.pageId);
         await stale.setFiles({name:'wrong.bin',mimeType:'application/octet-stream',buffer:Buffer.from('private')});
-        await panel.getByText('页面或控制权已变更，请重新选择文件。').waitFor();
+        await panel.getByText(msg("The page or control changed. Select the file again.")).waitFor();
         assert.equal((await cli('listUploads',a.page)).length,1);
         assert.equal((await cli('listUploads',b.page)).length,0);
         await panel.locator('#workspaces').selectOption(b.page.workspaceId);
         await panel.waitForFunction(id=>document.querySelector('#pages').value===id,b.page.pageId);
         const fresh=await pick();
         await fresh.setFiles({name:'same.bin',mimeType:'application/octet-stream',buffer:Buffer.from([6,1,0])});
-        await panel.getByText('已向 '+origin+' 授权 same.bin',{exact:false}).waitFor({timeout:5000});
+        await panel.getByText(msg('Granted {0} access to {1} for five minutes.', origin, 'same.bin'),{exact:true}).waitFor({timeout:5000});
         [gb]=await cli('listUploads',b.page);
       } finally {await panel.close();}
       assert.equal((await cli('listUploads',a.page))[0].fileId,ga.fileId);

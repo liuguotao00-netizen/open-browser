@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import net from 'node:net';
 import { pidPath, socketPath } from '../paths.mjs';
 import { isDevelopmentBuild } from '../build-profile.mjs';
+import { locale } from '../i18n.mjs';
 
 async function wakeExisting() {
   try {
@@ -27,7 +28,8 @@ if (process.platform === 'darwin' && !(isDevelopmentBuild && process.env.OPEN_BR
   const bundleName = isDevelopmentBuild ? 'open-browser-dev.app' : process.arch === 'x64' ? 'open-browser-x64.app' : 'open-browser.app';
   const bundle = fileURLToPath(new URL('../dist/' + bundleName, import.meta.url));
   if (!existsSync(bundle)) await import('./build.mjs');
-  execFileSync('open', [bundle], { stdio: 'inherit' });
+  const language = process.env.OPEN_BROWSER_LOCALE ? ['--env', 'OPEN_BROWSER_LOCALE=' + locale] : [];
+  execFileSync('open', [...language, bundle], { stdio: 'inherit' });
 } else {
   const service = fileURLToPath(new URL('../service.mjs', import.meta.url));
   execFileSync(process.execPath, [service, '--chromium'], { stdio: 'inherit' });

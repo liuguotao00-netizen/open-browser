@@ -1,3 +1,4 @@
+#import "OBLocalization.h"
 #import "WorkspacePanel.h"
 #import "OBPageView.h"
 
@@ -29,20 +30,20 @@ static NSStackView *Stack(NSArray<NSView *> *items, BOOL vertical, CGFloat gap) 
 
 static NSString *Operation(NSDictionary *op) {
     if (!op) return @"";
-    NSDictionary *kinds = @{@"openPage":@"打开页面", @"observe":@"观察页面", @"act":@"页面操作",
-                            @"click":@"点击", @"fill":@"填写", @"fillCredential":@"填写凭据"};
-    NSString *kind = kinds[String(op[@"kind"])] ?: @"操作";
+    NSDictionary *kinds = @{@"openPage":OBLocalizedString(@"Open page"), @"observe":OBLocalizedString(@"Observe page"), @"act":OBLocalizedString(@"Page action"),
+                            @"click":OBLocalizedString(@"Click"), @"fill":OBLocalizedString(@"Fill"), @"fillCredential":OBLocalizedString(@"Fill credential")};
+    NSString *kind = kinds[String(op[@"kind"])] ?: OBLocalizedString(@"Action");
     NSString *step = kinds[String(op[@"stepKind"])];
-    NSDictionary *phases = @{@"actionability": @"检查目标", @"dispatching": @"正在派发",
-                             @"waiting": @"等待页面", @"verifying": @"核对结果", @"running": @"执行中"};
+    NSDictionary *phases = @{@"actionability": OBLocalizedString(@"Checking target"), @"dispatching": OBLocalizedString(@"Dispatching"),
+                             @"waiting": OBLocalizedString(@"Waiting for page"), @"verifying": OBLocalizedString(@"Checking result"), @"running": OBLocalizedString(@"Running")};
     if (step && [op[@"state"] isEqual:@"running"]) {
         NSString *stage = phases[String(op[@"phase"])] ?: phases[@"running"];
-        return [NSString stringWithFormat:@"%@ · %@ · %@/%@ 步", step, stage,
+        return [NSString stringWithFormat:OBLocalizedString(@"%@ · %@ · Steps: %@/%@"), step, stage,
                 op[@"completedSteps"] ?: @0, op[@"totalSteps"] ?: @0];
     }
-    NSDictionary *states = @{@"queued":@"排队中", @"running":@"执行中", @"completed":@"已完成",
-                             @"failed":@"失败", @"outcome_unknown":@"结果待核对", @"cancelled":@"已取消"};
-    NSString *state = [op[@"error"] isEqual:@"credential_required"] ? @"缺少凭据" : states[String(op[@"state"])];
+    NSDictionary *states = @{@"queued":OBLocalizedString(@"In queue"), @"running":OBLocalizedString(@"Running"), @"completed":OBLocalizedString(@"Completed"),
+                             @"failed":OBLocalizedString(@"Failed"), @"outcome_unknown":OBLocalizedString(@"Result needs verification"), @"cancelled":OBLocalizedString(@"Cancelled")};
+    NSString *state = [op[@"error"] isEqual:@"credential_required"] ? OBLocalizedString(@"Missing credential") : states[String(op[@"state"])];
     return state ? [NSString stringWithFormat:@"%@ · %@", kind, state] : kind;
 }
 
@@ -55,18 +56,18 @@ static NSInteger Group(NSDictionary *workspace) {
 }
 
 static NSString *Status(NSDictionary *workspace) {
-    if ([workspace[@"mode"] isEqual:@"human"]) return @"用户控制 · Agent 已暂停";
-    if ([workspace[@"mode"] isEqual:@"transferring"]) return @"正在交接控制权";
+    if ([workspace[@"mode"] isEqual:@"human"]) return OBLocalizedString(@"User in control · Agent paused");
+    if ([workspace[@"mode"] isEqual:@"transferring"]) return OBLocalizedString(@"Transferring control");
     NSDictionary *activity = workspace[@"activity"];
-    if ([activity[@"needsHumanVerification"] boolValue]) return @"需要人工验证";
-    if ([activity[@"needsCredential"] boolValue]) return @"等待补充凭据";
-    if ([activity[@"needsVisualPermission"] boolValue]) return @"需要授权截图";
+    if ([activity[@"needsHumanVerification"] boolValue]) return OBLocalizedString(@"Human verification required");
+    if ([activity[@"needsCredential"] boolValue]) return OBLocalizedString(@"Waiting for a credential");
+    if ([activity[@"needsVisualPermission"] boolValue]) return OBLocalizedString(@"Screenshot permission required");
     NSString *current = Operation(Map(activity[@"current"]));
     if (current.length) return current;
-    NSDictionary *phase = @{@"running":@"执行中", @"actionability":@"检查目标", @"dispatching":@"正在派发",
-                            @"waiting":@"等待页面", @"verifying":@"核对结果", @"queued":@"排队中", @"completed":@"已完成", @"failed":@"执行失败",
-                            @"outcome_unknown":@"结果待核对", @"cancelled":@"已取消", @"needs_credential":@"等待补充凭据", @"needs_human_verification":@"需要人工验证", @"needs_visual_permission":@"需要授权截图"};
-    return phase[String(activity[@"phase"])] ?: @"等待指令";
+    NSDictionary *phase = @{@"running":OBLocalizedString(@"Running"), @"actionability":OBLocalizedString(@"Checking target"), @"dispatching":OBLocalizedString(@"Dispatching"),
+                            @"waiting":OBLocalizedString(@"Waiting for page"), @"verifying":OBLocalizedString(@"Checking result"), @"queued":OBLocalizedString(@"In queue"), @"completed":OBLocalizedString(@"Completed"), @"failed":OBLocalizedString(@"Action failed"),
+                            @"outcome_unknown":OBLocalizedString(@"Result needs verification"), @"cancelled":OBLocalizedString(@"Cancelled"), @"needs_credential":OBLocalizedString(@"Waiting for a credential"), @"needs_human_verification":OBLocalizedString(@"Human verification required"), @"needs_visual_permission":OBLocalizedString(@"Screenshot permission required")};
+    return phase[String(activity[@"phase"])] ?: OBLocalizedString(@"Waiting for instructions");
 }
 
 static NSDictionary *Find(NSArray *items, NSString *key, NSString *value) {
@@ -163,31 +164,31 @@ static NSDictionary *Find(NSArray *items, NSString *key, NSString *value) {
     self.notice.font = [NSFont systemFontOfSize:12];
     self.notice.maximumNumberOfLines = 2;
     self.notice.hidden = YES;
-    self.create = [self icon:@"plus" label:@"新建工作区" action:@selector(createWorkspace:)];
-    self.back = [self icon:@"chevron.left" label:@"后退" action:@selector(goBack:)];
-    self.forward = [self icon:@"chevron.right" label:@"前进" action:@selector(goForward:)];
-    self.reload = [self icon:@"arrow.clockwise" label:@"刷新" action:@selector(reloadPage:)];
-    self.home = [self icon:@"house" label:@"主页" action:@selector(home:)];
-    self.splitButton = [self icon:@"rectangle.split.2x1" label:@"拆分页面" action:@selector(toggleSplit:)];
-    self.tabButton = [self icon:@"plus" label:@"新建标签页" action:@selector(newTab:)];
-    self.control = [self button:@"接管" action:@selector(changeControl:)];
+    self.create = [self icon:@"plus" label:OBLocalizedString(@"New workspace") action:@selector(createWorkspace:)];
+    self.back = [self icon:@"chevron.left" label:OBLocalizedString(@"Back") action:@selector(goBack:)];
+    self.forward = [self icon:@"chevron.right" label:OBLocalizedString(@"Forward") action:@selector(goForward:)];
+    self.reload = [self icon:@"arrow.clockwise" label:OBLocalizedString(@"Refresh") action:@selector(reloadPage:)];
+    self.home = [self icon:@"house" label:OBLocalizedString(@"Home") action:@selector(home:)];
+    self.splitButton = [self icon:@"rectangle.split.2x1" label:OBLocalizedString(@"Split view") action:@selector(toggleSplit:)];
+    self.tabButton = [self icon:@"plus" label:OBLocalizedString(@"New tab") action:@selector(newTab:)];
+    self.control = [self button:OBLocalizedString(@"Take") action:@selector(changeControl:)];
     self.more = [[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:YES];
     self.more.bordered = NO;
     self.more.controlSize = NSControlSizeSmall;
-    self.more.toolTip = @"更多操作";
-    [self.more setAccessibilityLabel:@"更多操作"];
+    self.more.toolTip = OBLocalizedString(@"More actions");
+    [self.more setAccessibilityLabel:OBLocalizedString(@"More actions")];
     self.more.menu.autoenablesItems = NO;
     [self.more addItemWithTitle:@""];
-    self.more.itemArray.firstObject.image = [NSImage imageWithSystemSymbolName:@"ellipsis.circle" accessibilityDescription:@"更多操作"];
+    self.more.itemArray.firstObject.image = [NSImage imageWithSystemSymbolName:@"ellipsis.circle" accessibilityDescription:OBLocalizedString(@"More actions")];
     self.more.imagePosition = NSImageOnly;
-    self.credential = [self menuItem:@"绑定凭据…" action:@selector(credentials:)];
-    self.preview = [self menuItem:@"查看页面文本…" action:@selector(previewPage:)];
-    self.feedback = [self menuItem:@"反馈问题…" action:@selector(feedback:)];
+    self.credential = [self menuItem:OBLocalizedString(@"Bind credential…") action:@selector(credentials:)];
+    self.preview = [self menuItem:OBLocalizedString(@"View page text…") action:@selector(previewPage:)];
+    self.feedback = [self menuItem:OBLocalizedString(@"Send feedback…") action:@selector(feedback:)];
     [self.more.menu addItem:NSMenuItem.separatorItem];
-    self.closePageButton = [self menuItem:@"关闭标签页" action:@selector(closePage:)];
-    self.close = [self menuItem:@"关闭工作区…" action:@selector(closeWorkspace:)];
+    self.closePageButton = [self menuItem:OBLocalizedString(@"Close tab") action:@selector(closePage:)];
+    self.close = [self menuItem:OBLocalizedString(@"Close workspace…") action:@selector(closeWorkspace:)];
     self.address = [[NSTextField alloc] initWithFrame:NSZeroRect];
-    self.address.placeholderString = @"输入网址";
+    self.address.placeholderString = OBLocalizedString(@"Enter a URL");
     self.address.bezelStyle = NSTextFieldRoundedBezel;
     self.address.font = [NSFont systemFontOfSize:13];
     self.address.usesSingleLineMode = YES;
@@ -195,7 +196,7 @@ static NSDictionary *Find(NSArray *items, NSString *key, NSString *value) {
     self.address.target = self;
     self.address.action = @selector(submitAddress:);
     [(NSTextFieldCell *)self.address.cell setSendsActionOnEndEditing:NO];
-    [self.address setAccessibilityLabel:@"地址栏"];
+    [self.address setAccessibilityLabel:OBLocalizedString(@"Address bar")];
     self.window.initialFirstResponder = self.address;
     self.table = [[NSTableView alloc] initWithFrame:NSZeroRect];
     NSTableColumn *column = [[NSTableColumn alloc] initWithIdentifier:@"workspace"];
@@ -209,7 +210,7 @@ static NSDictionary *Find(NSArray *items, NSString *key, NSString *value) {
     self.table.columnAutoresizingStyle = NSTableViewLastColumnOnlyAutoresizingStyle;
     self.table.style = NSTableViewStyleSourceList;
     self.table.backgroundColor = NSColor.clearColor;
-    [self.table setAccessibilityLabel:@"工作区与页面"];
+    [self.table setAccessibilityLabel:OBLocalizedString(@"Workspaces and pages")];
     NSScrollView *scroll = [[NSScrollView alloc] init];
     scroll.documentView = self.table;
     scroll.hasVerticalScroller = YES;
@@ -218,7 +219,7 @@ static NSDictionary *Find(NSArray *items, NSString *key, NSString *value) {
 
     NSVisualEffectView *sidebar = [[NSVisualEffectView alloc] initWithFrame:NSMakeRect(0, 0, 190, size.height)];
     sidebar.material = NSVisualEffectMaterialSidebar;
-    NSTextField *library = Label(@"工作区", 15, NSFontWeightSemibold, NSColor.labelColor);
+    NSTextField *library = Label(OBLocalizedString(@"Workspace"), 15, NSFontWeightSemibold, NSColor.labelColor);
     NSView *sideHeader = [NSView new];
     [sideHeader addSubview:library];
     [sideHeader addSubview:self.create];
@@ -271,8 +272,8 @@ static NSDictionary *Find(NSArray *items, NSString *key, NSString *value) {
     [self.pageSplit addArrangedSubview:self.secondaryPageView];
     self.secondaryPageView.hidden = YES;
     [viewport addSubview:self.pageSplit];
-    self.emptyTitle = Label(@"打开工作区", 24, NSFontWeightSemibold, NSColor.labelColor);
-    self.emptyAction = [self button:@"新建工作区" action:@selector(emptyAction:)];
+    self.emptyTitle = Label(OBLocalizedString(@"Open workspace"), 24, NSFontWeightSemibold, NSColor.labelColor);
+    self.emptyAction = [self button:OBLocalizedString(@"New workspace") action:@selector(emptyAction:)];
     NSImageView *icon = [NSImageView imageViewWithImage:NSApp.applicationIconImage];
     [icon.widthAnchor constraintEqualToConstant:40].active = YES;
     [icon.heightAnchor constraintEqualToConstant:40].active = YES;
@@ -388,7 +389,7 @@ static NSDictionary *Find(NSArray *items, NSString *key, NSString *value) {
         BOOL wasConnected = self.connected;
         self.connected = !error && [result isKindOfClass:NSArray.class];
         if (!self.connected) {
-            [self message:error ?: @"正在连接本地服务…"];
+            [self message:error ?: OBLocalizedString(@"Connecting to the local service…")];
             [self render];
             return;
         }
@@ -419,7 +420,7 @@ static NSDictionary *Find(NSArray *items, NSString *key, NSString *value) {
     if (![self page] && ![self draft]) {
         self.pageID = [selectedWorkspace[@"pages"] lastObject][@"pageId"] ?: [self.drafts[self.workspaceID ?: @""] lastObject][@"pageId"];
     }
-    NSArray *titles = @[@"待处理", @"Agent 运行", @"人工接管", @"待命"];
+    NSArray *titles = @[OBLocalizedString(@"Needs attention"), OBLocalizedString(@"Agent running"), OBLocalizedString(@"Take over"), OBLocalizedString(@"Idle")];
     NSMutableArray *rows = [NSMutableArray array];
     for (NSInteger i = 0; i < (NSInteger)titles.count; i++) {
         NSMutableArray *members = [NSMutableArray array];
@@ -464,7 +465,7 @@ static NSDictionary *Find(NSArray *items, NSString *key, NSString *value) {
     BOOL page = item[@"pageId"] != nil;
     NSString *title = String(item[@"title"]), *origin = String(item[@"origin"]);
     NSString *workspaceName = String(item[@"name"]);
-    if (!workspaceName.length) workspaceName = @"未命名任务（请命名）";
+    if (!workspaceName.length) workspaceName = OBLocalizedString(@"Untitled task (please name it)");
     NSString *name = group ? [NSString stringWithFormat:@"%@   %@", item[@"group"], item[@"count"]]
         : page ? (title.length ? title : origin) : workspaceName;
     NSTextField *primary = Label(name, group ? 11 : 13, group || !page ? NSFontWeightSemibold : NSFontWeightRegular, group ? NSColor.secondaryLabelColor : NSColor.labelColor);
@@ -478,7 +479,7 @@ static NSDictionary *Find(NSArray *items, NSString *key, NSString *value) {
         toggle.image = [NSImage imageWithSystemSymbolName:collapsed ? @"chevron.right" : @"chevron.down" accessibilityDescription:nil];
         toggle.symbolConfiguration = [NSImageSymbolConfiguration configurationWithPointSize:9 weight:NSFontWeightSemibold];
         toggle.identifier = item[@"workspaceId"];
-        toggle.toolTip = collapsed ? @"展开工作区" : @"折叠工作区";
+        toggle.toolTip = collapsed ? OBLocalizedString(@"Expand workspace") : OBLocalizedString(@"Collapse workspace");
         [toggle setAccessibilityLabel:toggle.toolTip];
         toggle.translatesAutoresizingMaskIntoConstraints = NO;
         [cell addSubview:toggle];
@@ -551,17 +552,17 @@ static NSDictionary *Find(NSArray *items, NSString *key, NSString *value) {
     self.home.enabled = ready;
     self.tabButton.enabled = ready;
     self.splitButton.enabled = ready && page && ([self splitCandidate] || self.splitPage);
-    self.splitButton.toolTip = self.splitPage ? @"关闭拆分" : @"拆分当前工作区页面";
+    self.splitButton.toolTip = self.splitPage ? OBLocalizedString(@"Close split view") : OBLocalizedString(@"Split the current workspace view");
     self.more.enabled = ready;
     self.create.enabled = ready;
     self.control.enabled = ready && (human || (agent && page));
-    self.control.title = human ? @"交回 Agent" : @"接管";
-    self.control.toolTip = human ? @"交回此工作区的控制权" : @"人工接管当前页面";
+    self.control.title = human ? OBLocalizedString(@"Return to agent") : OBLocalizedString(@"Take");
+    self.control.toolTip = human ? OBLocalizedString(@"Return control of this workspace to the agent") : OBLocalizedString(@"Take control of the current page");
     self.control.hidden = !w || (!page && !human);
-    self.status.stringValue = w ? Status(w) : self.connected ? @"" : @"正在连接本地服务…";
-    if ([activity[@"queued"] integerValue]) self.status.stringValue = [self.status.stringValue stringByAppendingFormat:@" · 排队 %@", activity[@"queued"]];
+    self.status.stringValue = w ? Status(w) : self.connected ? @"" : OBLocalizedString(@"Connecting to the local service…");
+    if ([activity[@"queued"] integerValue]) self.status.stringValue = [self.status.stringValue stringByAppendingFormat:OBLocalizedString(@" · Queued: %@"), activity[@"queued"]];
     self.status.toolTip = Operation(Map(activity[@"recent"]));
-    self.credential.title = [activity[@"needsCredential"] boolValue] ? @"补充凭据…" : @"绑定凭据…";
+    self.credential.title = [activity[@"needsCredential"] boolValue] ? OBLocalizedString(@"Supply credentials…") : OBLocalizedString(@"Bind credential…");
     self.credential.enabled = agent && page;
     self.preview.enabled = agent && page;
     self.feedback.enabled = self.connected;
@@ -578,8 +579,8 @@ static NSDictionary *Find(NSArray *items, NSString *key, NSString *value) {
     NSDictionary *secondHandle = second ? @{@"workspaceId":self.workspaceID, @"pageId":second[@"pageId"]} : nil;
     self.secondaryPageView.hidden = secondHandle == nil || handle == nil;
     self.pageSplit.hidden = handle == nil;
-    self.emptyTitle.stringValue = !self.connected ? @"正在连接本地服务…" : @"新标签页";
-    self.emptyAction.title = @"输入网址";
+    self.emptyTitle.stringValue = !self.connected ? OBLocalizedString(@"Connecting to the local service…") : OBLocalizedString(@"New Tab");
+    self.emptyAction.title = OBLocalizedString(@"Enter a URL");
     self.emptyAction.enabled = ready;
     if (!self.window.visible || self.window.miniaturized) handle = nil;
     NSArray *identity = handle ? @[handle, String(w[@"mode"]), String(w[@"controlGeneration"])] : @[];
@@ -609,12 +610,12 @@ static NSDictionary *Find(NSArray *items, NSString *key, NSString *value) {
     [self invoke:method params:params reply:^(id result, NSString *error) {
         self.busy = NO;
         if (error.length) {
-            NSDictionary *messages = @{@"invalid_url":@"请输入完整的 http 或 https 网址。",
-                @"origin_denied":@"该站点不在此工作区的授权范围内。",
-                @"navigation_failed":@"页面打开失败，请检查网址或网络。",
-                @"workspace_under_user_control":@"工作区正由用户控制。",
-                @"stale_control":@"控制权已变化，请重新操作。",
-                @"stale_credential_request":@"凭据请求已变化，请重新查看。"};
+            NSDictionary *messages = @{@"invalid_url":OBLocalizedString(@"Enter a complete HTTP or HTTPS URL."),
+                @"origin_denied":OBLocalizedString(@"This site is outside the workspace's approved origins."),
+                @"navigation_failed":OBLocalizedString(@"Could not open the page. Check the URL or your connection."),
+                @"workspace_under_user_control":OBLocalizedString(@"The user controls this workspace."),
+                @"stale_control":OBLocalizedString(@"Control has changed. Try again."),
+                @"stale_credential_request":OBLocalizedString(@"The credential request changed. Review it again.")};
             [self message:messages[error] ?: error];
         }
         else {
@@ -631,7 +632,7 @@ static NSDictionary *Find(NSArray *items, NSString *key, NSString *value) {
     sheet.messageText = title;
     sheet.informativeText = message ?: @"";
     [sheet addButtonWithTitle:action];
-    [sheet addButtonWithTitle:@"取消"];
+    [sheet addButtonWithTitle:OBLocalizedString(@"Cancel")];
     return sheet;
 }
 
@@ -650,9 +651,9 @@ static NSDictionary *Find(NSArray *items, NSString *key, NSString *value) {
 }
 
 - (void)createWorkspace:(id)sender {
-    NSAlert *sheet = [self sheet:@"新建工作区" message:@"" action:@"创建"];
-    NSTextField *name = [self field:@"工作区名称" secure:NO];
-    NSTextField *url = [self field:@"首个网址（可选）" secure:NO];
+    NSAlert *sheet = [self sheet:OBLocalizedString(@"New workspace") message:@"" action:OBLocalizedString(@"Create")];
+    NSTextField *name = [self field:OBLocalizedString(@"Workspace name") secure:NO];
+    NSTextField *url = [self field:OBLocalizedString(@"First URL (optional)") secure:NO];
     [self attach:@[name, url] sheet:sheet];
     name.nextKeyView = url;
     sheet.window.initialFirstResponder = name;
@@ -660,7 +661,7 @@ static NSDictionary *Find(NSArray *items, NSString *key, NSString *value) {
         if (response != NSAlertFirstButtonReturn) return;
         NSString *title = [name.stringValue stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
         NSString *address = [url.stringValue stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
-        if (!title.length) { [self message:@"请输入工作区名称。"]; return; }
+        if (!title.length) { [self message:OBLocalizedString(@"Enter a workspace name.")]; return; }
         [self perform:@"createWorkspace" params:@{@"name":title} success:^(id result) {
             NSString *createdID = result[@"workspaceId"];
             self.pendingSelection = @{@"workspaceId":createdID};
@@ -687,7 +688,7 @@ static NSDictionary *Find(NSArray *items, NSString *key, NSString *value) {
     if (self.workspaceID) {
         if (!self.drafts[self.workspaceID]) self.drafts[self.workspaceID] = [NSMutableArray array];
         self.pageID = NSUUID.UUID.UUIDString;
-        [self.drafts[self.workspaceID] addObject:@{@"workspaceId":self.workspaceID, @"pageId":self.pageID, @"title":@"新标签页"}];
+        [self.drafts[self.workspaceID] addObject:@{@"workspaceId":self.workspaceID, @"pageId":self.pageID, @"title":OBLocalizedString(@"New Tab")}];
         [self.collapsed removeObject:self.workspaceID];
         [self displayWorkspaces:self.workspaces];
     }
@@ -707,7 +708,7 @@ static NSDictionary *Find(NSArray *items, NSString *key, NSString *value) {
     }
     NSDictionary *candidate = [self splitCandidate];
     if (!candidate) {
-        [self message:@"当前工作区至少需要两个页面才能拆分。"];
+        [self message:OBLocalizedString(@"This workspace needs at least two pages for split view.")];
         return;
     }
     self.splitPage = candidate;
@@ -775,7 +776,7 @@ static NSDictionary *Find(NSArray *items, NSString *key, NSString *value) {
     }
     NSURLComponents *components = [NSURLComponents componentsWithString:address];
     if (![@[@"http", @"https"] containsObject:components.scheme.lowercaseString] || !components.host.length || components.user || components.password) {
-        [self message:@"请输入有效的 HTTP 或 HTTPS 网址。"]; return;
+        [self message:OBLocalizedString(@"Enter a valid HTTP or HTTPS URL.")]; return;
     }
     if ([self handle]) { [self navigate:@"go" url:address]; return; }
     if (self.workspaceID) { [self openAddress:address workspace:self.workspaceID]; return; }
@@ -805,25 +806,25 @@ static NSDictionary *Find(NSArray *items, NSString *key, NSString *value) {
 - (void)feedback:(id)sender {
     NSDictionary *workspace = [self active];
     NSDictionary *activity = workspace[@"activity"];
-    NSString *report = [NSString stringWithFormat:@"open-browser\n工作区状态：%@\nAgent：%@\n页面标题：%@\n\n请补充复现步骤。此文本不包含网址、页面正文、凭据或 Cookie。",
+    NSString *report = [NSString stringWithFormat:OBLocalizedString(@"Open Browser\nWorkspace status: %@\nAgent: %@\nPage title: %@\n\nDescribe how to reproduce the issue. This report omits URLs, page content, credentials and cookies."),
         Status(workspace), String(workspace[@"agentName"]), String([self page][@"title"])];
     NSAlert *alert = [NSAlert new];
-    alert.messageText = @"反馈问题";
-    alert.informativeText = [NSString stringWithFormat:@"%@\n当前操作：%@", report, Operation(Map(activity[@"recent"]))];
-    [alert addButtonWithTitle:@"复制脱敏反馈"];
-    [alert addButtonWithTitle:@"关闭"];
+    alert.messageText = OBLocalizedString(@"Send feedback");
+    alert.informativeText = [NSString stringWithFormat:OBLocalizedString(@"%@\nCurrent action: %@"), report, Operation(Map(activity[@"recent"]))];
+    [alert addButtonWithTitle:OBLocalizedString(@"Copy redacted feedback")];
+    [alert addButtonWithTitle:OBLocalizedString(@"Close")];
     if ([alert runModal] == NSAlertFirstButtonReturn) {
         NSPasteboard *pasteboard = NSPasteboard.generalPasteboard;
         [pasteboard clearContents];
         [pasteboard setString:report forType:NSPasteboardTypeString];
-        [self message:@"已复制脱敏反馈，可粘贴到项目 issue 或私聊中。"];
+        [self message:OBLocalizedString(@"Redacted feedback copied. Paste it into an issue or a private message.")];
     }
 }
 
 - (void)closeWorkspace:(id)sender {
     NSString *workspace = self.workspaceID;
     if (!workspace) return;
-    NSAlert *sheet = [self sheet:@"关闭工作区？" message:[self active][@"name"] action:@"关闭工作区"];
+    NSAlert *sheet = [self sheet:OBLocalizedString(@"Close workspace?") message:[self active][@"name"] action:OBLocalizedString(@"Close workspace")];
     sheet.buttons.firstObject.hasDestructiveAction = YES;
     [sheet beginSheetModalForWindow:self.window completionHandler:^(NSModalResponse response) {
         if (response == NSAlertFirstButtonReturn) [self perform:@"closeWorkspace" params:@{@"workspaceId":workspace} success:nil];
@@ -835,9 +836,9 @@ static NSDictionary *Find(NSArray *items, NSString *key, NSString *value) {
     [self perform:@"previewPage" params:page success:^(id result) {
         if (![page isEqual:[self handle]] || ![[self active][@"mode"] isEqual:@"agent"]) return;
         NSAlert *sheet = [[NSAlert alloc] init];
-        sheet.messageText = @"页面文本";
+        sheet.messageText = OBLocalizedString(@"Page text");
         sheet.informativeText = String([self page][@"origin"]);
-        [sheet addButtonWithTitle:@"完成"];
+        [sheet addButtonWithTitle:OBLocalizedString(@"Done")];
         NSScrollView *scroll = [[NSScrollView alloc] initWithFrame:NSMakeRect(0, 0, 320, 200)];
         scroll.hasVerticalScroller = YES;
         scroll.borderType = NSBezelBorder;
@@ -846,7 +847,7 @@ static NSDictionary *Find(NSArray *items, NSString *key, NSString *value) {
         text.richText = NO;
         text.autoresizingMask = NSViewWidthSizable;
         text.textContainerInset = NSMakeSize(6, 6);
-        text.string = String(result[@"text"]).length ? result[@"text"] : @"暂无可预览的文字。";
+        text.string = String(result[@"text"]).length ? result[@"text"] : OBLocalizedString(@"No text to preview.");
         scroll.documentView = text;
         sheet.accessoryView = scroll;
         self.previewSheet = sheet;
@@ -866,16 +867,16 @@ static NSDictionary *Find(NSArray *items, NSString *key, NSString *value) {
         NSString *target = request ? request[@"pageId"] : page[@"pageId"];
         NSDictionary *targetPage = Find(result[@"pages"], @"pageId", target);
         NSString *origin = request ? String(request[@"origin"]) : String(targetPage[@"origin"]);
-        if (!targetPage || ![targetPage[@"origin"] isEqual:origin]) { [self message:@"页面已变化，请重新打开凭据面板。"]; return; }
+        if (!targetPage || ![targetPage[@"origin"] isEqual:origin]) { [self message:OBLocalizedString(@"The page changed. Reopen the credential panel.")]; return; }
         [self editCredential:request page:targetPage generation:result[@"controlGeneration"] origin:origin];
     }];
 }
 
 - (void)editCredential:(NSDictionary *)request page:(NSDictionary *)page generation:(NSString *)generation origin:(NSString *)origin {
     NSDictionary *handle = @{@"workspaceId":page[@"workspaceId"], @"pageId":page[@"pageId"]};
-    NSAlert *sheet = [self sheet:request ? @"补充凭据" : @"绑定凭据" message:origin action:@"绑定"];
-    NSTextField *ref = [self field:@"凭据名称" secure:NO];
-    NSSecureTextField *secret = (NSSecureTextField *)[self field:@"凭据值" secure:YES];
+    NSAlert *sheet = [self sheet:request ? OBLocalizedString(@"Supply credentials") : OBLocalizedString(@"Bind credential") message:origin action:OBLocalizedString(@"Bind")];
+    NSTextField *ref = [self field:OBLocalizedString(@"Credential name") secure:NO];
+    NSSecureTextField *secret = (NSSecureTextField *)[self field:OBLocalizedString(@"Credential value") secure:YES];
     NSMutableArray *fields = [NSMutableArray array];
     if (request) {
         ref.stringValue = String(request[@"credentialRef"]);
@@ -896,19 +897,19 @@ static NSDictionary *Find(NSArray *items, NSString *key, NSString *value) {
         secret.stringValue = @"";
         if (response != NSAlertFirstButtonReturn) return;
         NSString *key = [ref.stringValue stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
-        if (!value.length || !key.length) { [self message:@"请填写凭据名称和值。"]; return; }
+        if (!value.length || !key.length) { [self message:OBLocalizedString(@"Enter a credential name and value.")]; return; }
         [self perform:@"getWorkspace" params:@{@"workspaceId":handle[@"workspaceId"]} success:^(id fresh) {
             NSDictionary *currentRequest = Map(fresh[@"activity"][@"credentialRequest"]);
             NSDictionary *currentPage = Find(fresh[@"pages"], @"pageId", handle[@"pageId"]);
             if (![fresh[@"mode"] isEqual:@"agent"] || ![generation isEqual:fresh[@"controlGeneration"]] ||
                 ![currentPage[@"origin"] isEqual:origin] || (request && ![request isEqual:currentRequest])) {
-                [self message:@"页面、控制权或凭据请求已变化，请重新查看。"];
+                [self message:OBLocalizedString(@"The page, control or credential request changed. Review it again.")];
                 return;
             }
             NSMutableDictionary *binding = [NSMutableDictionary dictionaryWithDictionary:request ?: @{}];
             [binding addEntriesFromDictionary:@{@"workspaceId":handle[@"workspaceId"], @"origin":origin, @"credentialRef":key, @"value":value}];
             [self perform:(request ? @"resolveCredential" : @"setCredential") params:binding success:^(id __unused bound) {
-                [self message:request ? @"已绑定凭据，调用方可以重试。" : @"已绑定凭据。"];
+                [self message:request ? OBLocalizedString(@"Credential bound. The agent can retry.") : OBLocalizedString(@"Credential bound.")];
             }];
         }];
     }];

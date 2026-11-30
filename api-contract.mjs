@@ -1,3 +1,4 @@
+import { t } from './i18n.mjs';
 import { desktopCapabilities, readCapabilities } from './capability-matrix.mjs';
 
 const id = { type: 'string', minLength: 1 };
@@ -123,7 +124,7 @@ const definitions = {
   closeWorkspace: ['Close the workspace and its managed pages.', workspace],
 };
 export const tools = Object.freeze(Object.entries(definitions).map(([name, [description, fields, required]]) =>
-  ({ name, description, inputSchema:object(fields, required) })));
+  ({ name, description: t(description), inputSchema:object(fields, required) })));
 export const agentMethods = Object.freeze(tools.map(tool => tool.name));
 export const capabilityProfiles = Object.freeze({
   agent: agentMethods,

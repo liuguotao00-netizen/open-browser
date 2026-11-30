@@ -5,6 +5,7 @@ import test from 'node:test';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readSkillGuide } from './skills/open-browser/scripts/guide.mjs';
+import { t } from './i18n.mjs';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 
@@ -23,7 +24,7 @@ test('skill prints the platform guide without connecting to the service', async 
   const result = await run(['skill']);
   assert.equal(result.code, 0);
   const platform = process.platform === 'darwin' ? 'macOS' : process.platform === 'win32' ? 'Windows' : null;
-  if (platform) assert.match(result.stdout, new RegExp(`^\\[open-browser:skill\\] open-browser usage guide \\(${platform}\\)`));
+  if (platform) assert.ok(result.stdout.startsWith('[open-browser:skill] ' + t('Open Browser usage guide ({0})', platform)));
   else assert.match(result.stdout, /^---/);
   assert.equal(result.stderr, '');
   assert.equal(result.stdout, await readSkillGuide());
@@ -33,7 +34,7 @@ test('skill prints the platform guide without connecting to the service', async 
   const common = await readSkillGuide('linux');
   for (const [platform, name] of [['darwin','macOS'], ['win32','Windows']]) {
     const guide = await readSkillGuide(platform);
-    assert.ok(guide.startsWith(`[open-browser:skill] open-browser usage guide (${name})\n\n${common}\n### ${name}\n`));
+    assert.ok(guide.startsWith(`[open-browser:skill] ${t('Open Browser usage guide ({0})', name)}\n\n${common}\n### ${name}\n`));
   }
 });
 

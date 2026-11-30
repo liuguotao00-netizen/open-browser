@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { locale, t } from '../../../i18n.mjs';
 import { readFile, realpath, stat } from 'node:fs/promises';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
@@ -49,11 +50,12 @@ async function wakeExisting(root) {
 
 async function startLocalBrowser(root) {
   if (await wakeExisting(root)) return;
+  const language = process.env.OPEN_BROWSER_LOCALE ? ['--env', 'OPEN_BROWSER_LOCALE=' + locale] : [];
   const appBundle = process.platform === 'darwin' && path.basename(root) === 'app'
     ? path.resolve(root, '../../../')
     : undefined;
   if (appBundle?.endsWith('.app')) {
-    return detached('open', ['-g', appBundle]);
+    return detached('open', ['-g', ...language, appBundle]);
   }
 
   const portableRoot = path.resolve(root, '..');
@@ -70,7 +72,7 @@ async function startLocalBrowser(root) {
   if (process.platform === 'darwin' && process.env.OPEN_BROWSER_USE_SOURCE !== '1' &&
       process.env.OPEN_BROWSER_BUILD_PROFILE !== 'dev') {
     for (const app of [path.join(root, 'dist/open-browser.app'), '/Applications/open-browser.app']) {
-      if (await isFile(path.join(app, 'Contents/MacOS/open-browser'))) return detached('open', ['-g', app]);
+      if (await isFile(path.join(app, 'Contents/MacOS/open-browser'))) return detached('open', ['-g', ...language, app]);
     }
   }
   const service = path.join(root, 'service.mjs');
@@ -133,7 +135,7 @@ async function ensureService(root, start = startLocalBrowser, initialError) {
       }
     }
   } catch (cause) {
-    if (signal.aborted) throw new OpenBrowserError('REQUEST_TIMEOUT', '等待本机服务就绪超时。');
+    if (signal.aborted) throw new OpenBrowserError('REQUEST_TIMEOUT', t("Timed out waiting for the local service to become ready."));
     throw cause;
   } finally {
     api.close();
@@ -174,7 +176,7 @@ async function main() {
   // Older desktop launchers provide their own package directory as argv[2].
   if (args[0] && path.isAbsolute(args[0]) && await realpath(args[0]).catch(() => null) === path.resolve(root)) args.shift();
   if (args[0] === 'skill') {
-    if (args.length > 1) throw Object.assign(new Error('skill 不接受额外参数。'), { code: 'INVALID_PARAMS' });
+    if (args.length > 1) throw Object.assign(new Error(t("skill takes no additional arguments.")), { code: 'INVALID_PARAMS' });
     const { readSkillGuide } = await import('./guide.mjs');
     process.stdout.write(await readSkillGuide());
     return;

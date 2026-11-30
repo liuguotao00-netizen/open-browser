@@ -69,8 +69,12 @@ def packaged_paths(source, mac):
         common = {name: 'open-browser.app/Contents/Resources/' + location for name, location in common.items()}
         common['desktop/icons/open-browser.icns'] = 'open-browser.app/Contents/Resources/open-browser.icns'
         common['desktop/Info.plist'] = 'open-browser.app/Contents/Info.plist'
+        for lang in ('en', 'zh-Hans'):
+            resource = lang + '.lproj/Localizable.strings'
+            common['desktop/' + resource] = 'open-browser.app/Contents/Resources/' + resource
     else:
-        common['Docs/跨平台试用与发行.md'] = 'README.md'
+        common['Docs/desktop-packages.md'] = 'README.md'
+        common['Docs/跨平台试用与发行.md'] = 'README.zh-CN.md'
         common['desktop/smoke-portable.mjs'] = 'verify.mjs'
     return common
 

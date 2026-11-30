@@ -1,0 +1,8 @@
+{
+  "description": {
+    "message": "管理本机 Agent 工作区与 Chromium 标签组"
+  },
+  "workspace": {
+    "message": "open-browser 工作区"
+  }
+}

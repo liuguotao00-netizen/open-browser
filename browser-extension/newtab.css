@@ -24,3 +24,7 @@ section { margin-top: 34px; } .section-title { margin-bottom: 12px; }
 .history-row .timeline { flex-basis: 100%; }
 .empty { padding: 22px 0; } .quiet { cursor: pointer; color: color-mix(in srgb, CanvasText 68%, Canvas); background: none; border: 0; text-decoration: none; padding: 4px 0; font: inherit; } #notice.error { color: #a44b2b; } [hidden] { display: none !important; }
 @media (max-width: 700px) { body { min-width: 0; } header { padding: 0 20px; } main { width: calc(100% - 40px); margin-top: 28px; } }
+.console-settings { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
+.console-settings label { font-size: 13px; }
+.console-settings select { font: inherit; color: CanvasText; background: Canvas; border: 1px solid color-mix(in srgb, CanvasText 30%, transparent); border-radius: 5px; padding: 3px 5px; }
+@media (max-width: 520px) { header { height: auto; min-height: 58px; gap: 10px; flex-wrap: wrap; padding-block: 8px; } }

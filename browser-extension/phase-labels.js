@@ -1,9 +1,36 @@
 'use strict';
 
-globalThis.openBrowserPhaseLabels = Object.freeze({
-  idle: '等待指令', queued: '已排队', running: '执行中', actionability: '检查目标',
-  dispatching: '正在派发', waiting: '等待页面', verifying: '核对结果',
-  needs_credential: '等待凭据', needs_human_verification: '需要人工验证', needs_visual_permission: '需要授权截图', completed: '已完成', failed: '失败',
-  cancelled: '已取消', outcome_unknown: '结果待核实',
+const { messageLabels } = globalThis.openBrowserI18n;
+
+export const phases = messageLabels({
+  idle: "Waiting for instructions", queued: "Queued", running: "Running", actionability: "Checking target",
+  dispatching: "Dispatching", waiting: "Waiting for page", verifying: "Checking result",
+  needs_credential: "Waiting for credentials", needs_human_verification: "Human verification required", needs_visual_permission: "Screenshot permission required", completed: "Completed", failed: "Failed",
+  cancelled: "Cancelled", outcome_unknown: "Outcome unknown",
+  closed: "Closed", finished: "Completed", opened: "Opened", managed: "Managed",
+  receiving: "Downloading", expired: "Expired", service_shutdown: "Service stopped",
+  human_verification_required: "Human verification required",
 });
-globalThis.openBrowserModeLabels = Object.freeze({ agent: 'Agent 控制', human: '人工接管', transferring: '交接中' });
+export const modes = messageLabels({ agent: "Agent in control", human: "Human in control", transferring: "Transferring" });
+
+export const kinds = messageLabels({
+  openPage: "Open page", observe: "Observe page", act: "Page action", canvasSnapshot: "Canvas snapshot",
+  captureVisual: "Screenshot", runWorkflow: "Run workflow", page_bound: "Tab assigned",
+  visual_capture: "Screenshot", dispatch: "Dispatch", operation: "Operation", control: "Control",
+  action: "Action", dialog: "Dialog", security: "Site verification", download: "Download",
+  popup: "Popup", workspace_end: "Workspace ended",
+});
+
+const extensionErrors = messageLabels({
+  host_unavailable: "The local service is disconnected. Start Open Browser and click Refresh.",
+  host_timeout: "Open Browser received the request but the service timed out. Check the app and try again.",
+  queue_full: "The service is busy. Try again shortly.",
+  stale_control: "Control has changed. Refresh the workspace and try again.",
+  workspace_under_user_control: "The user controls this workspace. Return control to the agent first.",
+  stale_document: "The page binding has changed. Reopen the extension on the target tab.",
+  origin_denied: "The site is outside this task’s allowed origins.",
+  adoption_page_changed: "The current tab cannot be assigned to this workspace.",
+  page_not_found: "This page has closed. Select the original tab again.",
+  workspace_not_found: "The task ended or the service restarted.",
+});
+export const errorLabel = code => Object.hasOwn(extensionErrors, code) ? extensionErrors[code] : code;

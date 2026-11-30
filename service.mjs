@@ -1,3 +1,4 @@
+import { locale } from './i18n.mjs';
 import { limits } from './api-contract.mjs';
 import path from 'node:path';
 import { TabRecovery, restoreApprovedTabs } from './tab-recovery.mjs';
@@ -263,7 +264,7 @@ async function main() {
   const send = frame => process.stdout.write(JSON.stringify(frame) + '\n');
   const app = await startApplication({ headless: process.argv.includes('--headless'),
     mode: native ? 'native' : process.argv.includes('--chromium') ? 'chromium' : 'service',
-    onBar: desktopBar ? bar => send({ event: 'desktop.bar', bar }) : undefined,
+    onBar: desktopBar ? bar => send({ event: 'desktop.bar', bar, locale }) : undefined,
     onShow: () => send({ event: 'desktop.open' }) });
   active = app;
   for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => { void app.close(); });

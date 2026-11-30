@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { t } from "./i18n.mjs";
 import { createServer } from 'node:http';
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
@@ -9,8 +10,8 @@ import { tokenPath } from './paths.mjs';
 
 const host = process.env.OPEN_BROWSER_MCP_HTTP_HOST || '127.0.0.1';
 const port = Number(process.env.OPEN_BROWSER_MCP_HTTP_PORT || 9239);
-if (!['127.0.0.1', '::1'].includes(host)) throw new Error('MCP HTTP 只允许绑定回环地址。');
-if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('OPEN_BROWSER_MCP_HTTP_PORT 无效。');
+if (!['127.0.0.1', '::1'].includes(host)) throw new Error(t("The MCP HTTP server must bind to a loopback address."));
+if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error(t("Invalid OPEN_BROWSER_MCP_HTTP_PORT."));
 
 async function readToken() {
   const configured = process.env.OPEN_BROWSER_MCP_HTTP_TOKEN?.trim();

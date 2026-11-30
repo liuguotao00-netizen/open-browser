@@ -1,0 +1,8 @@
+{
+  "description": {
+    "message": "Manage local agent workspaces and Chromium tab groups"
+  },
+  "workspace": {
+    "message": "Open Browser Workspace"
+  }
+}

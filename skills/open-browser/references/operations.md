@@ -57,3 +57,5 @@ Godot 等持续重绘且只有一个画布的游戏可在 captureVisual 中传 l
 - `diagnoseOperation` 接受 `workspaceId` 和 `operationId`，返回已完成步数、是否记录过派发、故障类别和建议处置。桌面工作区面板也可预览并保存同一份脱敏 JSON。结果为 `check_site_result` 时先用页面的业务结果核实是否生效。
 
 当 `observe` 返回 `blockedRequests` 或 `getWorkspace` 返回 `blockedOrigins` 时，先核对来源和资源类型。用户或 Agent 取得当前工作区控制权后，可用 `grantOrigin` 传入最新 `controlGeneration`、完整 `origin` 和 `scope`。`resource` 只放行图片、字体、样式和媒体，`navigation` 才允许文档和脚本等完整站点能力。授权后重新 `observe` 或重新执行原操作。
+
+<!-- source-sha256: 2c1118716ddc6407fb44aeb6cdff07097fd5f8fe825a98172178f327872f76b6 -->

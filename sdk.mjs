@@ -1,3 +1,4 @@
+import { t } from "./i18n.mjs";
 import { readFile } from 'node:fs/promises';
 import { Agent, request } from 'node:http';
 import { randomUUID } from 'node:crypto';
@@ -11,37 +12,37 @@ export { agentMethods };
  * service error. The hint never replaces the server error message.
  */
 export const recoveryHints = Object.freeze({
-  SERVICE_UNAVAILABLE: '请求尚未送达。启动 open-browser 并确认本机连接凭据可用后重试。',
-  RESPONSE_LOST: '创建任务后用 listWorkspaces 核对任务。已有工作区用 getWorkspace 核对页面。有 operationId 时用 getOperation 核对回执。只读查询可重新执行。',
-  TASK_NAME_REQUIRED: '为 createWorkspace 或 open 提供清晰的非空 name，再重新创建任务。',
-  REQUEST_TIMEOUT: '用同一 operationId 查询 getOperation 或 diagnoseOperation，再决定是否继续。',
-  stale_ref: '重新 observe 当前页面并用新 ref 构造动作。',
-  stale_document: '重新 observe 当前页面后再执行动作。',
-  stale_control: '重新 observe 获取最新 controlGeneration。',
-  stale_observation: '重新 observe 当前页面，不要复用旧文档标识。',
-  target_obscured: '查看回执的 obstruction 和当前观察中的前景弹窗，确认遮罩消失后再操作。',
-  pixel_permission_required: '请用户在当前标签的扩展内为任务所有者授权截图。委托客户端需由管理员按 principalId 和 origin 授权。',
-  stale_visual_frame: '重新截取目标所在的稳定区域，并在该帧有效期内操作。',
-  target_ambiguous: '用 observe 的 locator 或 within 缩小目标范围。',
-  target_missing: '重新 observe 并核对页面状态或目标名称。',
-  navigation_failed: '先 observe 当前页面和地址，再决定是否重试导航。',
-  origin_denied: '核对 blockedOrigins，取得控制权后用 grantOrigin 授权所需来源。',
-  profile_mismatch: '请切换至该标签页所在的 open-browser profile。',
-  adoption_expired: '请用户在原标签页重新签发授权，使用所选任务的 workspaceId 兑换。',
-  adoption_page_changed: '请用户核对当前标签和站点，再授权此页。',
-  adoption_requires_empty_workspace: '创建新的命名工作区，再让用户选择该任务。',
-  adoption_requires_private_workspace: '创建一个仅当前 Agent 使用的新任务后重新授权。',
-  sync_pending: '扩展尚未确认该页。请读取 getWorkspace 后重试 reattachPage。',
-  single_tab_scope: '此授权覆盖用户所选的一页及其站点。其他页需要单独授权。',
-  page_not_found: '用 getRecoverySummary 核对原页状态，需要时请用户重新选择标签。',
-  workspace_not_found: '核对 profileId。服务重启后用 getRecoverySummary 查历史，并请用户重新授权原页。',
-  finish_preview_changed: '等待当前操作完成，重新调用 previewFinish 核对页面清单。',
-  input_guard_unavailable: '请检查 Dev Chromium 是否包含受管页面输入保护补丁。',
-  workspace_under_user_control: '用原页面句柄调用 reattachPage 并传 waitMs 等待交回和新观察。',
-  outcome_unknown: '先用 getOperation 或 diagnoseOperation，并核对站点结果后再重试。',
-  inspect_before_retry: '先核对站点是否已生效，再决定是否提交新的 operationId。',
-  run_timeout: '运行预算已耗尽。用同一 operationId 查询回执，并核对站点结果后再决定是否继续。',
-  invalid_params: '运行 --schema 或读取 capabilities，按当前契约修正参数。',
+  SERVICE_UNAVAILABLE: t("The request did not reach the service. Start Open Browser and check the local connection credentials before retrying."),
+  RESPONSE_LOST: t("After creating a task, check listWorkspaces. For an existing workspace, check getWorkspace. If there is an operationId, check getOperation. You can repeat reads."),
+  TASK_NAME_REQUIRED: t("Give createWorkspace or open a clear, non-empty name, then create the task again."),
+  REQUEST_TIMEOUT: t("Check getOperation or diagnoseOperation with the same operationId before continuing."),
+  stale_ref: t("Observe the page again and use the new ref for your action."),
+  stale_document: t("Observe the current page again before acting."),
+  stale_control: t("Call observe again for the current controlGeneration."),
+  stale_observation: t("Observe the current page again to get its new document ID."),
+  target_obscured: t("Check the receipt's obstruction and the foreground dialog in the current observation. Wait for it to clear before acting."),
+  pixel_permission_required: t("Ask the user to allow screenshots for the task owner in the tab extension. An administrator can grant a delegated client access by principalId and origin."),
+  stale_visual_frame: t("Capture the stable target region again and act before the new frame expires."),
+  target_ambiguous: t("Narrow the target with the observe locator or within."),
+  target_missing: t("Observe again and verify the page state or target name."),
+  navigation_failed: t("Observe the current page and its URL before retrying navigation."),
+  origin_denied: t("Check blockedOrigins. Once in control, grant the required origin with grantOrigin."),
+  profile_mismatch: t("Switch to the Open Browser profile that owns the tab."),
+  adoption_expired: t("Ask the user to authorize the original tab again, then redeem the authorization with the selected workspaceId."),
+  adoption_page_changed: t("Ask the user to check the tab and site, then authorize the page again."),
+  adoption_requires_empty_workspace: t("Create a new, named, empty workspace and select the tab again."),
+  adoption_requires_private_workspace: t("Create a private workspace for this agent and authorize the tab again."),
+  sync_pending: t("The extension has not confirmed the page yet. Read getWorkspace and retry reattachPage."),
+  single_tab_scope: t("This grant covers the selected tab and its site. Authorize any other page separately."),
+  page_not_found: t("Check the original page with getRecoverySummary. Ask the user to select the tab again if needed."),
+  workspace_not_found: t("Check profileId. After a restart, read getRecoverySummary and ask the user to authorize the original tab if needed."),
+  finish_preview_changed: t("Wait for the current operation to finish, then run previewFinish again."),
+  input_guard_unavailable: t("Check whether the development Chromium build includes the native managed input guard."),
+  workspace_under_user_control: t("Call reattachPage with the original page handle and waitMs to wait for control and a fresh observation."),
+  outcome_unknown: t("Check getOperation or diagnoseOperation and verify the site before retrying."),
+  inspect_before_retry: t("Check whether the site already applied the action before submitting a new operationId."),
+  run_timeout: t("The operation timed out. Query the receipt with the same operationId and check the site before continuing."),
+  invalid_params: t("Run --schema or read capabilities for the accepted parameters."),
 });
 
 export class OpenBrowserError extends Error {
@@ -53,8 +54,8 @@ export class OpenBrowserError extends Error {
   }
 }
 
-const unavailable = () => new OpenBrowserError('SERVICE_UNAVAILABLE', '请先启动 open-browser 本地服务。');
-const responseLost = () => new OpenBrowserError('RESPONSE_LOST', '本机服务的回包中断，请先核对请求结果。');
+const unavailable = () => new OpenBrowserError('SERVICE_UNAVAILABLE', t("Start the local Open Browser service."));
+const responseLost = () => new OpenBrowserError('RESPONSE_LOST', t("The connection closed before a response arrived. Check the request outcome."));
 
 export class OpenBrowserClient {
   constructor(options = {}) {
@@ -69,12 +70,12 @@ export class OpenBrowserClient {
 
   async call(method, params = {}, {signal} = {}) {
     if (!agentMethods.includes(method))
-      throw new OpenBrowserError('UNKNOWN_METHOD', '未知的 Agent API 方法。');
+      throw new OpenBrowserError('UNKNOWN_METHOD', t("Unknown agent API method."));
     if (!params || typeof params !== 'object' || Array.isArray(params))
-      throw new OpenBrowserError('INVALID_PARAMS', '参数必须是 JSON 对象。');
+      throw new OpenBrowserError('INVALID_PARAMS', t("Parameters must be a JSON object."));
     if (['createWorkspace', 'open'].includes(method) &&
         (typeof params.name !== 'string' || !params.name.trim()))
-      throw new OpenBrowserError('TASK_NAME_REQUIRED', '创建 Agent 任务时必须提供非空任务名称 name。');
+      throw new OpenBrowserError('TASK_NAME_REQUIRED', t("Supply a non-empty task name when creating an agent workspace."));
     if (['createWorkspace','open'].includes(method) && params.agentName === undefined)
       params = { ...params, agentName: this.agentName };
     return localRequest(this.socketPath,this.tokenPath,'/v1/call',method,params,this.agent,signal);
@@ -121,7 +122,7 @@ export class OpenBrowserClient {
   observeAndAct(page, request = {}) {
     const { actions, observeAfter, timeoutMs, operationId = randomUUID(), ...observeOptions } = request;
     if (!Array.isArray(actions) || actions.length === 0)
-      return Promise.reject(new OpenBrowserError('INVALID_PARAMS', 'observeAndAct 需要至少一个 action。'));
+      return Promise.reject(new OpenBrowserError('INVALID_PARAMS', t("observeAndAct requires at least one action.")));
     return this.call('observeAndAct', {
       ...page, ...observeOptions, actions, observeAfter, timeoutMs, operationId,
     });
@@ -184,7 +185,7 @@ export async function localRequest(socket, credentials, endpoint, method, params
           } else if (res.statusCode === 200 && reply && Object.hasOwn(reply, 'result')) {
             resolve(reply.result);
           } else {
-            reject(new OpenBrowserError('INVALID_RESPONSE', '本地服务返回了无法识别的响应。'));
+            reject(new OpenBrowserError('INVALID_RESPONSE', t("The local service returned an unrecognized response.")));
           }
         });
       });
@@ -195,7 +196,7 @@ export async function localRequest(socket, credentials, endpoint, method, params
         else reject(error.syscall === 'connect' ? unavailable() : responseLost());
       });
       req.setTimeout(limits.clientTimeoutMs, () => {
-        reject(new OpenBrowserError('REQUEST_TIMEOUT', '等待服务响应超时。对于已派发的动作，请按 operationId 查询回执。'));
+        reject(new OpenBrowserError('REQUEST_TIMEOUT', t("Timed out waiting for the service. Look up dispatched actions by operationId.")));
         req.destroy();
       });
       req.end(body);

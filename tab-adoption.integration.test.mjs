@@ -1,3 +1,4 @@
+import { t as msg } from './i18n.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
@@ -105,7 +106,7 @@ test('only the selected ordinary tab becomes manageable and ten handoffs retain 
   assert.equal(unsupported.fallback.visualStatus,'pixel_permission_required');
   assert.equal(unsupported.fallback.grant,'extension_pixel_permission');
   await panel.reload();
-  await panel.locator('#pixel-permission').filter({hasText:'允许本任务截图'}).click();
+  await panel.locator('#pixel-permission').filter({hasText:msg('Allow screenshots for this task · {0}', origin)}).click();
   assert.equal((await api.canvasSnapshot(page)).fallback.visual,'captureVisual');
   for (const type of ['click','key']) {
     await new Promise(resolve => setTimeout(resolve,160));

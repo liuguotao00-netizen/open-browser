@@ -17,5 +17,9 @@ done
 if [ -f "$repo/cli.mjs" ]; then
   exec node "$repo/skills/open-browser/scripts/bootstrap.mjs" "$repo" "$@"
 fi
-printf '%s\n' '未找到 open-browser CLI。请在源码仓库中使用本 Skill，或将 open-browser.app 安装到 /Applications。' >&2
+case "${OPEN_BROWSER_LOCALE:-${LC_ALL:-${LC_MESSAGES:-${LANG:-en}}}}" in
+  [zZ][hH]*) message='未找到 open-browser CLI。请从源码目录使用此 Skill，或将 open-browser.app 安装到 /Applications。' ;;
+  *) message='Open Browser CLI was not found. Use the skill from the source checkout or install open-browser.app in /Applications.' ;;
+esac
+printf '%s\n' "$message" >&2
 exit 1

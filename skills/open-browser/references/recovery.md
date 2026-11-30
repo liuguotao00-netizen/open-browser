@@ -34,3 +34,5 @@ def call(launcher, method, params):
         detail = {"code": "CLI_EXIT", "message": proc.stderr.strip()}
     raise RuntimeError(proc.returncode, detail)
 ```
+
+<!-- source-sha256: 06ce7ba2e45127c0ff5d9f7cb3463b3d09a85a657c76ba95e4bb10fc5fbd3107 -->

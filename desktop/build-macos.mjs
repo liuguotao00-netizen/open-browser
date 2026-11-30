@@ -1,3 +1,4 @@
+import { t } from "../i18n.mjs";
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { copyFile, mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
@@ -16,10 +17,10 @@ const sums = {
   arm64: 'e7131995759b61a0170b646010d2ad35a5d37b4cb0d471f3e8317eac6f742f3d',
   x64: 'c53383238206b9ae4db23c5d8a63645e2e753bec8ab51a49cc81939aa64e9422',
 };
-if (process.platform !== 'darwin' || !sums[requestedArch]) throw new Error('macOS 构建目标架构必须是 arm64 或 x64。');
-if (archOption >= 0 && !requestedArch) throw new Error('--arch 需要 arm64 或 x64。');
+if (process.platform !== 'darwin' || !sums[requestedArch]) throw new Error(t("macOS builds require arm64 or x64."));
+if (archOption >= 0 && !requestedArch) throw new Error(t("--arch requires arm64 or x64."));
 if (requestedArch !== process.arch)
-  throw new Error(`当前 Node 是 ${process.arch}，不能伪造 ${requestedArch} 架构构建。请在对应架构的 macOS、Rosetta 下的 x64 Node，或 x64 CI runner 上运行。`);
+  throw new Error(t("This Node process is {0}. Build {1} on matching macOS hardware, with x64 Node under Rosetta, or on an x64 CI runner.", process.arch, requestedArch));
 process.env.OPEN_BROWSER_TARGET_ARCH = requestedArch;
 const identity = signingIdentity();
 await engineExecutable();
@@ -34,7 +35,7 @@ if ((await checksum(archive).catch(() => '')) !== sums[requestedArch]) {
   const temp = archive + '.' + process.pid;
   execFileSync('curl', ['--fail', '--location', '--retry', '2', '--output', temp,
     'https://nodejs.org/dist/v22.23.5/' + filename], { stdio: 'inherit' });
-  if (await checksum(temp) !== sums[requestedArch]) throw new Error('Node archive integrity check failed');
+  if (await checksum(temp) !== sums[requestedArch]) throw new Error(t('Node archive integrity check failed'));
   await rename(temp, archive);
 }
 
@@ -63,6 +64,11 @@ try {
     path.join(root, 'desktop/Launcher.m'), path.join(root, 'desktop/OBControlBar.m'),
     '-o', path.join(contents, 'MacOS/open-browser')], { stdio: 'inherit' });
   await copyFile(path.join(root, 'desktop/icons/open-browser.icns'), path.join(resources, 'open-browser.icns'));
+  for (const lang of ['en', 'zh-Hans']) {
+    const folder = lang + '.lproj';
+    await mkdir(path.join(resources, folder));
+    await copyFile(path.join(root, 'desktop', folder, 'Localizable.strings'), path.join(resources, folder, 'Localizable.strings'));
+  }
   await copyApplication(app);
   await writeFile(path.join(app, '.open-browser-build-profile'), (isDevelopmentBuild ? 'dev' : 'stable') + '\n');
   const engine = path.join(app, '.open-browser', 'engine');
@@ -102,7 +108,7 @@ const outputName = isDevelopmentBuild ? 'open-browser-dev.app' : requestedArch =
     if (prior.profileVersion !== 2) continue;
     const previousBrowser = path.resolve(priorEngine, prior.executable, '../../..');
     if (!previousBrowser.startsWith(priorEngine + path.sep) || !['open-browser.app', 'open-browser-x64.app', 'open-browser-dev.app'].includes(path.basename(previousBrowser)))
-      throw new Error('旧版本 Chromium 路径无效。');
+      throw new Error(t("Invalid previous Chromium path."));
     verifyUpgrade(previousBrowser, browserBundle);
   }
   const old = path.join(staging, 'previous.app');

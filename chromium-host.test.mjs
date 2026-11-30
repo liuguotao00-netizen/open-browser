@@ -1,3 +1,4 @@
+import { t as msg } from './i18n.mjs';
 import assert from 'node:assert/strict';
 import { mkdtemp, readFile, rm, mkdir, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -63,19 +64,19 @@ test('Chromium new-tab cockpit shows running agents and history only', async () 
     await newtab.goto('chrome-extension://' + extensionId + '/newtab.html');
     await newtab.locator('#status').waitFor();
     await newtab.locator('#empty').waitFor();
-    assert.match(await newtab.locator('#empty').innerText(), /当前没有正在运行的 Agent/);
+    await newtab.getByText(msg('No agents are running.'), {exact:true}).waitFor();
     await newtab.getByText('历史 Agent · 已完成任务').waitFor();
-    await newtab.getByRole('button', { name: '查看记录' }).last().click();
-    await newtab.getByText(/operation · 已完成 · 2 步 · history-/).waitFor();
-    assert.match(await newtab.locator('#agent-prompt').inputValue(), /open-browser Skill/);
-    assert.equal(await newtab.locator('#copy-prompt').innerText(), '复制提示词');
+    await newtab.getByRole('button', { name: msg("View activity") }).last().click();
+    await newtab.getByText([msg('Operation'), msg('Completed')].join(' · ') + msg(' · Steps: {0}', 2) + ' · history-').waitFor();
+    assert.match(await newtab.locator('#agent-prompt').inputValue(), /open-browser skill/i);
+    assert.equal(await newtab.locator('#copy-prompt').innerText(), msg("Copy prompt"));
     await newtab.locator('#copy-prompt').click();
-    await newtab.getByRole('button', { name: '已复制' }).waitFor();
+    await newtab.getByRole('button', { name: msg("Copied") }).waitFor();
     assert.equal(await newtab.locator('#profile-task, #start, #with-password').count(), 0);
     showUnnamed = true;
     await newtab.reload();
-    await newtab.getByText('Agent · 未命名任务').waitFor();
-    await newtab.getByText('请为此任务命名').waitFor();
+    await newtab.getByText('Agent · ' + msg('Untitled task')).waitFor();
+    await newtab.getByText(msg("Name this task")).waitFor();
   } finally {
     host?.stop();
     await newtab?.close();

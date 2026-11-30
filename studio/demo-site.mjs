@@ -1,3 +1,4 @@
+import { locale, t } from '../i18n.mjs';
 import { createServer } from 'node:http';
 import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import { once } from 'node:events';
@@ -51,7 +52,7 @@ export async function serve(handler) {
 }
 
 function demoDocument(title, body) {
-  return `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title} · open-browser</title><link rel="icon" type="image/png" href="/open-browser-icon.png"><link rel="stylesheet" href="/demo.css"><main class="login-shell"><header><img src="/open-browser-icon.png" width="28" height="28" alt=""><span>open-browser</span></header>${body}</main></html>`;
+  return `<!doctype html><html lang="${locale}"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title} · open-browser</title><link rel="icon" type="image/png" href="/open-browser-icon.png"><link rel="stylesheet" href="/demo.css"><main class="login-shell"><header><img src="/open-browser-icon.png" width="28" height="28" alt=""><span>open-browser</span></header>${body}</main></html>`;
 }
 
 export async function startDemo() {
@@ -64,8 +65,8 @@ export async function startDemo() {
   const cookieName = 'open-browser-demo-' + randomBytes(5).toString('hex');
   const cookiePrefix = cookieName + '=';
   const cookieAttributes = '; HttpOnly; SameSite=Strict; Path=/';
-  const form = '<form method="post" action="/login"><label for="username">账号</label><input name="username" id="username" autocomplete="username" required><label for="password">密码</label><input name="password" id="password" type="password" autocomplete="current-password" required><button type="submit">登录</button></form>';
-  const viewLogin = invalid => demoDocument('登录', '<p class="kicker">本机验证站</p><h1>登录账号</h1>' + (invalid ? '<p role="alert">账号或密码不正确</p>' : '') + form);
+  const form = () => `<form method="post" action="/login"><label for="username">${t('Username')}</label><input name="username" id="username" autocomplete="username" required><label for="password">${t('Password')}</label><input name="password" id="password" type="password" autocomplete="current-password" required><button type="submit">${t('Sign in')}</button></form>`;
+  const viewLogin = invalid => demoDocument(t('Sign in'), `<p class="kicker">${t('Local test site')}</p><h1>${t('Sign in to your account')}</h1>` + (invalid ? `<p role="alert">${t('Incorrect username or password')}</p>` : '') + form());
   const site = await serve(async (req, res, origin) => {
     const token = (req.headers.cookie || '').split('; ').find(c => c.startsWith(cookiePrefix))?.slice(cookiePrefix.length);
     const signedIn = (sessions.get(token) || 0) > Date.now();
@@ -81,7 +82,7 @@ export async function startDemo() {
       }
       if (req.url === '/account') {
         if (!signedIn) return redirect('/login');
-        const html = demoDocument('我的账号', '<p class="kicker">本机验证站</p><h1>我的账号</h1><p class="identity">当前账号 <strong>' + demoAccount.username + '</strong></p><form method="post" action="/logout"><button type="submit">退出登录</button></form>');
+        const html = demoDocument(t('My account'), `<p class="kicker">${t('Local test site')}</p><h1>${t('My account')}</h1><p class="identity">${t('Signed in as')} <strong>` + demoAccount.username + `</strong></p><form method="post" action="/logout"><button type="submit">${t('Sign out')}</button></form>`);
         return reply(res, 200, html, 'text/html; charset=utf-8', { 'Referrer-Policy': 'same-origin' });
       }
     }

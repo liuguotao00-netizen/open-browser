@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { t } from '../i18n.mjs';
 
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -17,9 +18,9 @@ function option(name, fallback) {
 
 const arch = option('--arch', process.arch);
 const format = option('--format', 'both');
-if (!['arm64', 'x64'].includes(arch)) throw new Error('--arch must be arm64 or x64');
-if (!['dmg', 'zip', 'both'].includes(format)) throw new Error('--format must be dmg, zip or both');
-if (process.platform !== 'darwin') throw new Error('macOS packages must be created on macOS');
+if (!['arm64', 'x64'].includes(arch)) throw new Error(t('--arch must be arm64 or x64'));
+if (!['dmg', 'zip', 'both'].includes(format)) throw new Error(t('--format must be dmg, zip or both'));
+if (process.platform !== 'darwin') throw new Error(t('macOS packages must be created on macOS'));
 
 const appName = arch === 'x64' ? 'open-browser-x64.app' : 'open-browser.app';
 const app = path.join(output, appName);

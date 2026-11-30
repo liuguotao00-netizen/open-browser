@@ -1,34 +1,37 @@
 #!/usr/bin/env node
+import { locale, t } from "./i18n.mjs";
 import { writeFile } from 'node:fs/promises';
 import { createInterface } from 'node:readline';
 import { socketPath, adminTokenPath } from './paths.mjs';
 import { localRequest, agentMethods, OpenBrowserClient, OpenBrowserError } from './sdk.mjs';
 
-const help = `open-browser <method> [< params.json]
+function usage() {
+  const commands = agentMethods.join(locale === 'zh-CN' ? '、' : ', ');
+  const task = t("Page check");
+  return `open-browser <method> [< params.json]
 
-每个命令从标准输入读取一个 JSON 对象，向本地服务发起调用，将结果写到标准输出。
-可用方法：${agentMethods.join('、')}
+${t("Read a JSON object from stdin and write the result to stdout.")}
+${t("Available methods: {0}", commands)}
 
-最短路径：
-  printf '%s\\n' '{"url":"https://example.org","name":"页面检查"}' | open-browser open
-  printf '%s\\n' '{"workspaceId":"WORKSPACE_ID","pageId":"PAGE_ID"}' | open-browser observe
-  printf '%s\\n' '{"workspaceId":"WORKSPACE_ID","operationId":"finish-UNIQUE-ID","keepPageIds":[]}' | open-browser finishWorkspace
+${t("Quick start")}
+  echo '{"url":"https://example.org","name":"${task}"}' | open-browser open
+  echo '{"workspaceId":"WORKSPACE_ID","pageId":"PAGE_ID"}' | open-browser observe
+  echo '{"workspaceId":"WORKSPACE_ID","operationId":"finish-UNIQUE-ID","keepPageIds":[]}' | open-browser finishWorkspace
 
-  open-browser --json <method>   # stdout 返回 {result} 或 {error}，失败保留非零退出码
-  open-browser session   # 每行读取 {"id":1,"method":"observe","params":{...}}，直到 stdin 关闭
+  open-browser --json <method>   # ${t("Print {result} or {error} to stdout and exit nonzero on failure.")}
+  open-browser session           # ${t("Read one JSON request per line until stdin closes.")}
+  open-browser --schema          # ${t("Show method names and parameter schemas.")}
+  open-browser skill             # ${t("Show the skill guide for this package.")}
 
-  echo '{"name":"网页检查","agentName":"研究助手"}' | node cli.mjs createWorkspace
-  echo '{"url":"https://example.org","name":"网页检查"}' | node cli.mjs open
+  echo '{"name":"${task}","agentName":"${t("Research assistant")}"}' | node cli.mjs createWorkspace
   node cli.mjs listWorkspaces
   echo '{"workspaceId":"WORKSPACE_ID","url":"https://example.org"}' | node cli.mjs openPage
-  echo '{"workspaceId":"WORKSPACE_ID","pageId":"PAGE_ID"}' | node cli.mjs observe
 
-失败输出包含 code、message 和可用时的 nextAction。动作超时后优先使用同一 operationId 查询 getOperation。
-需要完整参数契约时运行：node cli.mjs --schema
-本机管理命令：admin.pair、admin.list、admin.grant、admin.revoke、admin.revokeClient、admin.clearHistory、admin.scheduler、admin.setPixelPermission。
-凭据在可信的本地控制台设置；使用 fillCredential 和 credentialRef 填写登录字段。
-  open-browser skill       # 输出与当前包版本匹配的 Skill 指南
+${t("Errors include code, message and an optional nextAction. After a timeout, query getOperation with the original operationId.")}
+${t("Local admin commands: {0}", 'admin.pair, admin.list, admin.grant, admin.revoke, admin.revokeClient, admin.clearHistory, admin.scheduler, admin.setPixelPermission')}
+${t("Bind credentials in the local console. Use fillCredential and credentialRef for sign-in fields.")}
 `;
+}
 
 async function readParams() {
   const chunks = [];
@@ -36,13 +39,13 @@ async function readParams() {
   if (process.stdin.isTTY) return {};
   for await (const chunk of process.stdin) {
     bytes += chunk.length;
-    if (bytes > 1024 * 1024) throw new OpenBrowserError('REQUEST_TOO_LARGE', '标准输入超过 1 MiB。');
+    if (bytes > 1024 * 1024) throw new OpenBrowserError('REQUEST_TOO_LARGE', t("Standard input exceeds 1 MiB."));
     chunks.push(chunk);
   }
   const text = Buffer.concat(chunks).toString('utf8');
   if (!text.trim()) return {};
   try { return JSON.parse(text); }
-  catch { throw new OpenBrowserError('INVALID_JSON', '标准输入必须是 JSON 对象。'); }
+  catch { throw new OpenBrowserError('INVALID_JSON', t("Standard input must contain a JSON object.")); }
 }
 
 async function sessionMain() {
@@ -53,11 +56,11 @@ async function sessionMain() {
   input.on('line', line => {
     tail = tail.then(async () => {
       let frame;
-      try { frame = JSON.parse(line); } catch { send({ id: null, error: { code: 'INVALID_JSON', message: '每行必须是 JSON 请求。' } }); return; }
+      try { frame = JSON.parse(line); } catch { send({ id: null, error: { code: 'INVALID_JSON', message: t("Each line must be a JSON request.") } }); return; }
       const id = frame?.id;
       if (!(typeof id === 'string' || Number.isSafeInteger(id)) || typeof frame?.method !== 'string' || !frame.method ||
           (frame.params !== undefined && (!frame.params || typeof frame.params !== 'object' || Array.isArray(frame.params)))) {
-        send({ id: id ?? null, error: { code: 'INVALID_PARAMS', message: 'session 请求需要 id、method 和对象 params。' } });
+        send({ id: id ?? null, error: { code: 'INVALID_PARAMS', message: t("A session request needs an id, a method and a params object.") } });
         return;
       }
       try {
@@ -82,9 +85,9 @@ function writeResult(result) {
 async function main() {
   const [method, ...extra] = process.argv.slice(jsonMode ? 3 : 2);
   if (jsonMode && !agentMethods.includes(method) && !method?.startsWith('admin.'))
-    throw new OpenBrowserError('UNKNOWN_METHOD','--json 需要一个 API 方法名。');
+    throw new OpenBrowserError('UNKNOWN_METHOD',t("--json requires an API method name."));
   if (method === 'session') {
-    if (extra.length) throw new OpenBrowserError('INVALID_PARAMS', 'session 不接受额外参数。');
+    if (extra.length) throw new OpenBrowserError('INVALID_PARAMS', t("session takes no additional arguments."));
     await sessionMain();
     return;
   }
@@ -94,29 +97,29 @@ async function main() {
     return;
   }
   if (method === 'skill') {
-    if (extra.length) throw new OpenBrowserError('INVALID_PARAMS', 'skill 不接受额外参数。');
+    if (extra.length) throw new OpenBrowserError('INVALID_PARAMS', t("skill takes no additional arguments."));
     const { readSkillGuide } = await import('./skills/open-browser/scripts/guide.mjs');
     process.stdout.write(await readSkillGuide());
     return;
   }
   if (!method || method === '--help' || method === '-h') {
-    process.stdout.write(help);
+    process.stdout.write(usage());
     return;
   }
-  if (extra.length) throw new OpenBrowserError('INVALID_PARAMS', '请通过标准输入提供 JSON 参数。');
+  if (extra.length) throw new OpenBrowserError('INVALID_PARAMS', t("Provide JSON parameters on standard input."));
   if (method.startsWith('admin.')) {
-    if (process.env.OPEN_BROWSER_CLIENT_TOKEN_FILE) throw new OpenBrowserError('forbidden', '请从本机管理会话运行。');
+    if (process.env.OPEN_BROWSER_CLIENT_TOKEN_FILE) throw new OpenBrowserError('forbidden', t("Run this command from a local administrator session."));
     const params = await readParams();
     const {tokenFile, ...args} = params;
     const admin = (name, values) => localRequest(socketPath,adminTokenPath,'/v1/admin',name,values);
-    if (method === 'admin.pair' && (typeof tokenFile !== 'string' || !tokenFile)) throw new OpenBrowserError('INVALID_PARAMS','需要新令牌文件路径 tokenFile');
+    if (method === 'admin.pair' && (typeof tokenFile !== 'string' || !tokenFile)) throw new OpenBrowserError('INVALID_PARAMS',t("Provide tokenFile as the path for the new token file."));
     const result = await admin(method.slice(6),args);
     if (method === 'admin.pair') {
       try { await writeFile(tokenFile,result.token + '\n',{flag:'wx',mode:0o600}); }
       catch (error) {
         try { await admin('revokeClient', {principalId:result.principalId}); }
         catch {
-          throw new OpenBrowserError('PAIR_CLEANUP_FAILED', `令牌文件写入失败，请用 admin.revokeClient 核对并撤销 ${result.principalId}。`);
+          throw new OpenBrowserError('PAIR_CLEANUP_FAILED', t("Could not write the token file. Check and revoke {0} with admin.revokeClient.", result.principalId));
         }
         throw error;
       }
@@ -125,7 +128,7 @@ async function main() {
     writeResult(result);
     return;
   }
-  if (!agentMethods.includes(method)) throw new OpenBrowserError('UNKNOWN_METHOD', '未知的方法，请用 --help 查看命令。');
+  if (!agentMethods.includes(method)) throw new OpenBrowserError('UNKNOWN_METHOD', t("Unknown method. Use --help to list commands."));
   const api = new OpenBrowserClient({ fallbackName: 'CLI' });
   const params = await readParams();
   const result = method === 'capabilities' ? await api.capabilities() : await api.call(method, params);

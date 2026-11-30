@@ -1,3 +1,4 @@
+import { interfaceLanguage, locale, setInterfaceLanguage, t } from './i18n.mjs';
 import { setTimeout as delay } from 'node:timers/promises';
 import { randomUUID } from 'node:crypto';
 
@@ -13,8 +14,8 @@ const WORKER_EVAL_TIMEOUT_MS = 5000;
 
 export function classifyExtensionFailure({ dispatched = false } = {}) {
   return dispatched
-    ? { code: 'host_timeout', message: 'open-browser 扩展已收到请求，但本机服务未在时限内返回。请检查服务状态后重试。' }
-    : { code: 'host_unavailable', message: 'open-browser 扩展未连接到本机服务，请先启动应用后重试。' };
+    ? { code: 'host_timeout', message: t("The extension received the request but the local service timed out. Check the service and try again.") }
+    : { code: 'host_unavailable', message: t("The extension is disconnected from the local service. Start Open Browser and try again.") };
 }
 
 function extensionError(code, message, cause) {
@@ -29,7 +30,7 @@ async function evaluateWorker(host, pageFunction, arg) {
       new Promise((_, reject) => {
         timer = setTimeout(() => reject(extensionError(
           'extension_worker_timeout',
-          'open-browser 扩展 service worker 响应超时，请检查扩展状态后重试.',
+          t("The extension service worker timed out. Check the extension and try again."),
         )), WORKER_EVAL_TIMEOUT_MS);
       }),
     ]);
@@ -48,12 +49,12 @@ export async function chromiumHost(context) {
     try {
       return await context.waitForEvent('serviceworker', { predicate: isHost, timeout: 10000 });
     } catch (cause) {
-      throw extensionError('extension_unavailable', 'open-browser 工作区扩展未运行，请重新启动应用或重新加载扩展.', cause);
+      throw extensionError('extension_unavailable', t("The workspace extension is offline. Restart Open Browser or reload the extension."), cause);
     }
   };
   let initial = await worker();
   const currentVersion = host => evaluateWorker(host, () => globalThis.openBrowserGroupVersion);
-  if (await currentVersion(initial) !== 14) {
+  if (await currentVersion(initial) !== 16) {
     // A persistent Chromium profile can start the previous cached MV3 worker.
     const replacement = context.waitForEvent('serviceworker', { predicate: isHost, timeout: 10000 });
     try {
@@ -62,10 +63,12 @@ export async function chromiumHost(context) {
       })]);
     } catch (cause) {
       // Chromium can defer the replacement worker until its next profile launch.
-      throw Object.assign(new Error('工作区扩展已请求更新', { cause }), { code: 'extension_reload' });
+      throw Object.assign(new Error(t("The workspace extension requested an update."), { cause }), { code: 'extension_reload' });
     }
-    if (await currentVersion(initial) !== 14) throw new Error('请重新构建 open-browser 工作区扩展。');
+    if (await currentVersion(initial) !== 16) throw new Error(t("Rebuild the Open Browser workspace extension."));
   }
+  const updateLanguage = (host, settings) => evaluateWorker(host, value => globalThis.openBrowserSetLocale(value), settings);
+  await updateLanguage(initial, interfaceLanguage());
   let stopped = false;
   let lastState;
   const effects = pageActivity();
@@ -75,7 +78,7 @@ export async function chromiumHost(context) {
   // diagnostics override.
   const guardMode = configuredGuard || 'fallback';
   if (!['off', 'fallback', 'native'].includes(guardMode))
-    throw extensionError('invalid_input_guard_mode', 'OPEN_BROWSER_INPUT_GUARD 必须是 off、fallback 或 native。');
+    throw extensionError('invalid_input_guard_mode', t("OPEN_BROWSER_INPUT_GUARD must be off, fallback or native."));
   const guarded = guardMode !== 'off';
   const setInputGuard = guarded ? managedInput(context, tab => {
     void worker().then(host => globalThis.openBrowserInputHint
@@ -89,8 +92,16 @@ export async function chromiumHost(context) {
   async function respond(host, request, call) {
     let response;
     try {
-      if (!allowed.has(request.method)) throw Object.assign(new Error(), { code: 'unknown_method' });
-      response = { id: request.id, result: await call(request.method, request.params || {}) };
+      if (request.method === 'setInterfaceLanguage') {
+        const settings = setInterfaceLanguage(request.params?.preference);
+        await updateLanguage(host, settings);
+        lastState = undefined;
+        changed();
+        response = { id: request.id, result: settings };
+      } else {
+        if (!allowed.has(request.method)) throw Object.assign(new Error(), { code: 'unknown_method' });
+        response = { id: request.id, result: await call(request.method, request.params || {}) };
+      }
     } catch (error) {
       response = { id: request.id, error: error.code || 'operation_failed' };
     }
@@ -133,7 +144,7 @@ export async function chromiumHost(context) {
     let frontRevision = 0;
     while (!stopped) {
     const bar = await frontTab().catch(() => null);
-      const signature = JSON.stringify(bar);
+      const signature = JSON.stringify([locale, bar]);
       if (!stopped && signature !== lastBar) {
         lastBar = signature;
         send(bar);

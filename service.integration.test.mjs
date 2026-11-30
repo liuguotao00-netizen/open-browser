@@ -1,3 +1,4 @@
+import { t as msg } from './i18n.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
@@ -64,7 +65,7 @@ test('a CLI-created page survives process exit and can be observed by an authori
     assert.ok(!observation.isError, observation.content[0].text);
     const snapshot = JSON.parse(observation.content[0].text);
     assert.ok(snapshot.documentId && snapshot.controlGeneration);
-    assert.ok(snapshot.elements.some(el => el.role === 'button' && el.name.includes('登录')));
+    assert.ok(snapshot.elements.some(el => el.role === 'button' && el.name.includes(msg("Sign in"))));
     assert.ok(!JSON.stringify(snapshot).includes(app.studio.demoAccount.password));
     const readerToken = path.join(stateDir,'reader-token');
     const {principalId} = await cli('admin.pair',{name:'visual-reader',tokenFile:readerToken},stateDir);

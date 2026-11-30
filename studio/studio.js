@@ -1,26 +1,48 @@
 'use strict';
+
+const { t, applyDocument, setLocale, messageLabels, bindLanguageSelect } = globalThis.openBrowserI18n;
+setLocale(document.documentElement.lang);
+applyDocument(document);
 const $ = id => document.getElementById(id);
 const state = { access: '', config: {}, workspaces: [], workspace: '', page: '', detail: null, demoRetry: null, demoOperations: new Set(), refreshId: 0, entered: false };
 const active = () => state.workspaces.find(w => w.workspaceId === state.workspace);
 const currentPage = () => active()?.pages.find(p => p.pageId === state.page);
-const timestamp = () => new Date().toLocaleTimeString('zh-CN', { hour12: false });
-const labels = { agent: 'Agent 控制', human: '用户控制', transferring: '交接中' };
-const groups = [
-  { id: 'attention', title: '待处理' }, { id: 'running', title: 'Agent 运行' },
-  { id: 'human', title: '人工接管' }, { id: 'idle', title: '待命' },
+const timestamp = () => new Date().toLocaleTimeString(globalThis.openBrowserI18n.locale, { hour12: false });
+const labels = messageLabels({ agent: "Agent in control", human: "User in control", transferring: "Transferring" });
+const groups = () => [
+  { id: 'attention', title: t("Needs attention") }, { id: 'running', title: t("Agent running") },
+  { id: 'human', title: t("Take over") }, { id: 'idle', title: t("Idle") },
 ];
-const phases = { idle: '等待指令', queued: '已排队', running: '执行中', needs_credential: '等待凭据',
-  completed: '已完成', failed: '执行失败', needs_visual_permission: '需要授权截图', cancelled: '已取消', outcome_unknown: '结果待核对' };
-const kinds = { openPage: '打开页面', observe: '观察页面', act: '页面操作' };
-const stepKinds = { click: '点击', fill: '填写', fillCredential: '填写凭据' };
-const errorText = {
-  credential_required: '请补充缺少的凭据', wrong_password: '站点拒绝了账号或密码，请更新后再试。',
-  pairing_failed: '管理入口已使用，请从 open-browser 重新打开控制台。',
-  unauthorized: '管理入口已失效，请重新打开控制台。',
-  origin_not_allowed: '新页面超出了当前工作区授权站点，请另建工作区。',
-  login_form_changed: '登录表单已变化，请读取页面后再试。',
-  human_control: '当前为用户控制，请先交回 Agent。',
-};
+const phases = messageLabels({ idle: "Waiting for instructions", queued: "Queued", running: "Running", needs_credential: "Waiting for credentials",
+  completed: "Completed", failed: "Action failed", needs_visual_permission: "Screenshot permission required", cancelled: "Cancelled", outcome_unknown: "Result needs verification" });
+const kinds = messageLabels({ openPage: "Open page", observe: "Observe page", act: "Page action" });
+const stepKinds = messageLabels({ click: "Click", fill: "Fill", fillCredential: "Fill credential" });
+const errorText = messageLabels({
+  credential_required: "Supply the missing credential.", wrong_password: "The site rejected the username or password. Update it and try again.",
+  pairing_failed: "This entry link has been used. Reopen the console from Open Browser.",
+  unauthorized: "This entry link has expired. Reopen the console.",
+  origin_not_allowed: "The new page is outside this workspace's allowed sites. Create another workspace.",
+  login_form_changed: "The sign-in form changed. Read the page and try again.",
+  human_control: "The user controls this workspace. Return control to the agent first.",
+});
+
+const showLanguage = bindLanguageSelect($('interface-language'), async preference => {
+  const settings = await post('/language', {preference});
+  updateLanguage(settings);
+  return settings;
+}, notify);
+
+function updateLanguage(settings) {
+  const changed = settings.locale !== globalThis.openBrowserI18n.locale;
+  setLocale(settings.locale);
+  showLanguage(settings);
+  if (!changed) return;
+  applyDocument(document);
+  paint();
+  if (!$('observed-at').textContent) clearObservation();
+  $('reveal').textContent = $('demo-secret').textContent ? t('Hide password') : t('Show password');
+  if ($('activity').querySelector('time')) $('activity-count').textContent = t('Records: {0}', $('activity').children.length);
+}
 
 async function post(route, payload) {
   const headers = { 'Content-Type': 'application/json' };
@@ -31,7 +53,9 @@ async function post(route, payload) {
   return data;
 }
 async function call(method, params = {}) {
-  return (await post('/call', { method, params })).result;
+  const data = await post('/call', { method, params });
+  updateLanguage(data.language);
+  return data.result;
 }
 function log(message) {
   const list = $('activity');
@@ -42,14 +66,14 @@ function log(message) {
   row.append(time, document.createTextNode(message));
   list.prepend(row);
   while (list.children.length > 20) list.lastElementChild.remove();
-  $('activity-count').textContent = list.children.length + ' 条';
+  $('activity-count').textContent = t("Records: {0}", list.children.length);
 }
 function notify(message) {
   $('notice').textContent = message;
   $('notice').hidden = !message;
 }
 function clearObservation() {
-  $('snapshot').textContent = '暂无观察结果';
+  $('snapshot').textContent = t("No observation yet");
   $('observed-at').textContent = '';
 }
 function choose(workspaceId) {
@@ -70,7 +94,7 @@ function clearSensitiveInputs() {
   $('credential-settings').open = false;
   $('demo-secret').textContent = '';
   $('demo-details').open = false;
-  $('reveal').textContent = '显示密码';
+  $('reveal').textContent = t("Show password");
 }
 function groupOf(w) {
   if (w.mode === 'human' || w.mode === 'transferring') return 'human';
@@ -81,25 +105,25 @@ function groupOf(w) {
 }
 function describe(operation) {
   if (!operation) return '';
-  const kind = kinds[operation.kind] || '操作';
-  const status = operation.error === 'credential_required' ? '缺少凭据' :
+  const kind = kinds[operation.kind] || t("Action");
+  const status = operation.error === 'credential_required' ? t("Missing credential") :
     phases[operation.state] || operation.state;
   if (operation.state === 'running' && operation.stepKind) {
-    return stepKinds[operation.stepKind] + ' · ' + operation.completedSteps + '/' + operation.totalSteps;
+    return (stepKinds[operation.stepKind] || kind) + ' · ' + operation.completedSteps + '/' + operation.totalSteps;
   }
   return [kind, status].filter(Boolean).join(' · ');
 }
 function shortState(w) {
   if (w.mode !== 'agent') return labels[w.mode];
   const a = w.activity || {};
-  if (a.needsCredential) return '等待凭据';
-  return describe(a.current) || phases[a.phase] || '等待指令';
+  if (a.needsCredential) return t("Waiting for credentials");
+  return describe(a.current) || phases[a.phase] || t("Waiting for instructions");
 }
 function paintRail() {
-  const byGroup = new Map(groups.map(g => [g.id, []]));
+  const byGroup = new Map(groups().map(g => [g.id, []]));
   for (const w of state.workspaces) byGroup.get(groupOf(w)).push(w);
-  const view = groups.map(g => ({ ...g, items: byGroup.get(g.id).map(w => ({
-    id: w.workspaceId, name: w.name || '工作区', status: shortState(w),
+  const view = groups().map(g => ({ ...g, items: byGroup.get(g.id).map(w => ({
+    id: w.workspaceId, name: w.name || t("Workspace"), status: shortState(w),
     pages: w.pages.length, selected: w.workspaceId === state.workspace,
   })) }));
   const rail = $('workspaces');
@@ -131,7 +155,7 @@ function paintRail() {
         const name = document.createElement('b');
         name.textContent = row.name;
         const status = document.createElement('small');
-        status.textContent = row.status + ' · ' + row.pages + ' 页';
+        status.textContent = row.status + ' · ' + t("Pages: {0}", row.pages);
         item.append(name, status);
         item.onclick = () => { if (state.workspace !== row.id) { choose(row.id); sync(); } };
         block.append(item);
@@ -163,12 +187,12 @@ function paintCredential() {
   if (!request) return;
   const demoPassword = request.origin === new URL(state.config.demoUrl).origin && request.credentialRef === 'demo.password';
   const canContinue = state.demoOperations.has(request.operationId);
-  $('credential-title').textContent = demoPassword ? '需要补充密码' : '需要补充凭据';
+  $('credential-title').textContent = demoPassword ? t("Password needed") : t("Credential needed");
   $('credential-ref').textContent = request.credentialRef;
   $('credential-origin').textContent = request.origin;
-  $('credential-label').textContent = demoPassword ? '密码' : '凭据值';
+  $('credential-label').textContent = demoPassword ? t("Password") : t("Credential value");
   $('insert-password').hidden = !demoPassword;
-  $('submit-credential').textContent = canContinue ? '补充并继续' : '绑定凭据';
+  $('submit-credential').textContent = canContinue ? t("Supply and continue") : t("Bind credential");
 }
 function paint() {
   paintRail();
@@ -176,15 +200,15 @@ function paint() {
   $('new-view').hidden = Boolean(w);
   $('active-view').hidden = !w;
   if (!w) return;
-  $('workspace-name').textContent = w.name || '工作区';
+  $('workspace-name').textContent = w.name || t("Workspace");
   $('wid').title = w.workspaceId;
   $('mode').textContent = labels[w.mode] || w.mode;
   const a = w.activity || {};
-  $('work-state').textContent = w.mode === 'human' ? '自动化已暂停' :
-    w.mode === 'transferring' ? '正在交接' : a.needsCredential ? '等待补充凭据' :
-    describe(a.current) || '等待指令';
-  if (w.mode === 'agent' && a.queued > 0) $('work-state').textContent += ' · 排队 ' + a.queued;
-  $('result-text').textContent = describe(a.recent) || '暂无已结束操作';
+  $('work-state').textContent = w.mode === 'human' ? t("Automation paused") :
+    w.mode === 'transferring' ? t("Transferring control…") : a.needsCredential ? t("Waiting for a credential") :
+    describe(a.current) || t("Waiting for instructions");
+  if (w.mode === 'agent' && a.queued > 0) $('work-state').textContent = t("{0} · Queued: {1}", $('work-state').textContent, a.queued);
+  $('result-text').textContent = describe(a.recent) || t("No completed actions");
   $('take').hidden = w.mode !== 'agent' || !w.pages.length;
   $('give').hidden = w.mode !== 'human';
   $('view-controlled').hidden = w.mode !== 'human' || !w.pages.length;
@@ -207,7 +231,7 @@ function paint() {
     state.page = fallback;
   }
   if (pages.value !== state.page) pages.value = state.page;
-  $('wid').textContent = [currentPage()?.origin, w.pages.length + ' 个页面'].filter(Boolean).join(' · ');
+  $('wid').textContent = [currentPage()?.origin, t("Pages in workspace: {0}", w.pages.length)].filter(Boolean).join(' · ');
   const isDemo = currentPage()?.origin === new URL(state.config.demoUrl).origin;
   $('login-action').hidden = !isDemo || w.mode !== 'agent';
   $('demo-details').hidden = !isDemo;
@@ -221,7 +245,7 @@ function paint() {
 }
 function setConnected(connected) {
   $('connection-status').dataset.connected = String(connected);
-  $('connection').textContent = connected ? '本机服务已连接' : '服务已断开';
+  $('connection').textContent = connected ? t("Local service connected") : t("Service disconnected");
 }
 async function refresh() {
   const sequence = ++state.refreshId;
@@ -252,7 +276,7 @@ function command(id, fn, event = 'click') {
     notify('');
     try { await fn(); }
     catch (err) {
-      const msg = errorText[err.message] || '操作未完成（' + err.message + '）';
+      const msg = errorText[err.message] || t("Action did not complete ({0})", err.message);
       notify(msg);
       log(msg);
     } finally {
@@ -273,13 +297,13 @@ async function create(name, url) {
   choose(workspaceId);
   state.page = page.pageId;
   paint();
-  log('已打开「' + name + '」');
+  log(t("Opened “{0}”", name));
   return { workspaceId, pageId: page.pageId };
 }
 async function observe(page, method = 'observe') {
   const snap = await call(method, page);
   if (state.workspace === page.workspaceId && state.page === page.pageId) {
-    $('snapshot').textContent = snap.text || (snap.elements || []).map(e => e.role + '  ' + e.name).join('\n') || '当前页无可见文本';
+    $('snapshot').textContent = snap.text || (snap.elements || []).map(e => e.role + '  ' + e.name).join('\n') || t("No visible text on this page");
     $('observed-at').textContent = timestamp();
   }
   return snap;
@@ -289,17 +313,22 @@ async function putCredential(page, credentialRef, value) {
 }
 async function runLogin(page) {
   const snap = await observe(page);
-  const authenticated = observation => observation.text.includes('我的账号') &&
-    observation.elements.some(e => e.role === 'button' && e.name === '退出登录');
+  // A demo document keeps its language if the console switches mid-sign-in.
+  const matches = (value, source, exact = true) => ['en','zh-CN'].some(language => {
+    const text = globalThis.openBrowserI18n.translate(language, source);
+    return exact ? value === text : value.includes(text);
+  });
+  const authenticated = observation => matches(observation.text, 'My account', false) &&
+    observation.elements.some(e => e.role === 'button' && matches(e.name, 'Sign out'));
   if (authenticated(snap)) {
     state.demoRetry = null;
-    log('已读取受保护的账号页面');
+    log(t("Read the signed-in account page"));
     return;
   }
-  const find = (role, name) => snap.elements.find(element => element.role === role && element.name === name)?.ref;
-  const username = find('textbox', '账号');
-  const password = find('textbox', '密码');
-  const submit = find('button', '登录');
+  const find = (role, name) => snap.elements.find(element => element.role === role && matches(element.name, name))?.ref;
+  const username = find('textbox', 'Username');
+  const password = find('textbox', 'Password');
+  const submit = find('button', 'Sign in');
   if (!username || !password || !submit) throw new Error('login_form_changed');
   const request = {
     workspaceId: page.workspaceId, pageId: page.pageId, documentId: snap.documentId,
@@ -318,12 +347,12 @@ async function runLogin(page) {
     receipt = await call('getOperation', { workspaceId: page.workspaceId, operationId: request.operationId });
   }
   if (receipt.error === 'credential_required' && receipt.credentialRef === 'demo.password') {
-    log('任务等待补充密码');
+    log(t("Task is waiting for a password"));
     return;
   }
   if (receipt.state !== 'completed') throw new Error(receipt.error || receipt.state);
   const after = await observe(page);
-  if (after.text.includes('账号或密码不正确')) {
+  if (matches(after.text, 'Incorrect username or password', false)) {
     state.demoRetry = { ...page, operationId: request.operationId, credentialRef: 'demo.password', origin: new URL(state.config.demoUrl).origin };
     paint();
     throw new Error('wrong_password');
@@ -331,10 +360,10 @@ async function runLogin(page) {
   if (!authenticated(after))
     throw new Error('account_page_unconfirmed');
   state.demoRetry = null;
-  log('登录成功，已读取受保护的账号页面');
+  log(t("Signed in and read the account page"));
 }
 async function demo(withPassword) {
-  const page = await create(withPassword ? '自动登录' : '凭据补充', state.config.demoUrl);
+  const page = await create(withPassword ? t("Automatic sign-in") : t("Supply a missing credential"), state.config.demoUrl);
   await putCredential(page, 'demo.username', state.config.username);
   if (withPassword) await putCredential(page, 'demo.password', (await post('/demo-password', {})).password);
   await runLogin(page);
@@ -344,10 +373,10 @@ function pageHandle() {
 }
 
 command('show-new', () => choose(''));
-command('new-form', () => create($('name').value.trim() || '我的工作区', $('url').value), 'submit');
+command('new-form', () => create($('name').value.trim() || t("My workspace"), $('url').value), 'submit');
 command('demo', () => demo(true));
 command('missing', () => demo(false));
-command('observe', async () => { await observe(pageHandle(), 'previewPage'); log('已读取当前页面'); });
+command('observe', async () => { await observe(pageHandle(), 'previewPage'); log(t("Read the current page")); });
 command('login-action', () => runLogin(pageHandle()));
 command('insert-password', async () => { $('password').value = (await post('/demo-password', {})).password; });
 command('credential-form', async () => {
@@ -367,7 +396,7 @@ command('credential-form', async () => {
   if (state.demoOperations.has(req.operationId)) {
     state.demoRetry = null;
     await runLogin({ workspaceId: req.workspaceId, pageId: req.pageId });
-  } else log('已绑定缺少的凭据；调用方可重新观察并提交剩余操作');
+  } else log(t("Credential bound. The agent can observe again and submit the remaining actions."));
 }, 'submit');
 command('bind-form', async () => {
   const page = currentPage();
@@ -375,39 +404,39 @@ command('bind-form', async () => {
   $('bind-value').value = '';
   await call('setCredential', { workspaceId: state.workspace, origin: page.origin, credentialRef: $('bind-id').value, value });
   $('credential-settings').open = false;
-  log('已为当前工作区绑定站点凭据');
+  log(t("Credential bound to the site in this workspace"));
 }, 'submit');
 command('take', async () => {
   await call('takeControl', pageHandle());
   clearObservation();
-  log('已由用户控制当前工作区');
+  log(t("You now control this workspace"));
 });
 command('give', async () => {
   await call('returnToAgent', { workspaceId: state.workspace });
   clearObservation();
-  log('已交回 Agent，页面需要重新观察');
+  log(t("Control returned to the agent. Observe the page again."));
 });
 command('view-controlled', async () => {
   await call('showPage', pageHandle());
-  log('已显示接管页面');
+  log(t("Displayed the controlled page"));
 });
 command('close-workspace', async () => {
   await call('closeWorkspace', { workspaceId: state.workspace });
   if (state.demoRetry?.workspaceId === state.workspace) state.demoRetry = null;
   choose('');
-  log('工作区已关闭');
+  log(t("Workspace closed"));
 });
 command('page-form', async () => {
   const page = await call('openPage', { workspaceId: state.workspace, url: $('address').value });
   state.page = page.pageId;
   $('address').value = '';
   clearObservation();
-  log('已打开新页面');
+  log(t("Opened a new page"));
 }, 'submit');
 command('reveal', async () => {
   const showing = Boolean($('demo-secret').textContent);
   $('demo-secret').textContent = showing ? '' : (await post('/demo-password', {})).password;
-  $('reveal').textContent = showing ? '显示密码' : '隐藏密码';
+  $('reveal').textContent = showing ? t("Show password") : t("Hide password");
 });
 $('pages').onchange = () => { state.page = $('pages').value; clearObservation(); paint(); };
 
@@ -419,20 +448,21 @@ $('pages').onchange = () => { state.page = $('pages').value; clearObservation();
     sessionStorage.setItem('open-browser.studio', state.access);
   } else state.access = sessionStorage.getItem('open-browser.studio') || '';
   state.config = await post('/config', {});
+  updateLanguage(state.config.language);
   $('demo-user').textContent = state.config.username;
   $('url').value = state.config.demoUrl;
   state.workspace = sessionStorage.getItem('open-browser.selection') || '';
   await refresh();
   if (!state.workspace && !sessionStorage.getItem('open-browser.selection') &&
       state.workspaces.length && !state.entered) {
-    const first = groups.flatMap(g => state.workspaces.filter(w => groupOf(w) === g.id))[0];
+    const first = groups().flatMap(g => state.workspaces.filter(w => groupOf(w) === g.id))[0];
     choose(first.workspaceId);
     await refresh();
   }
   setInterval(() => { if (!document.hidden) sync(); }, 900);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); });
 })().catch(error => {
-  $('connection').textContent = '未连接';
-  notify(errorText[error.message] || '无法连接本机控制台，请重新启动 open-browser。');
+  $('connection').textContent = t("Disconnected");
+  notify(errorText[error.message] || t("Could not connect to the local console. Restart Open Browser."));
   document.querySelectorAll('button,input,select').forEach(el => el.disabled = true);
 });

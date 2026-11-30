@@ -1,6 +1,6 @@
 {
   "name": "@seekskyworld/open-browser",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "private": false,
   "license": "Apache-2.0",
   "type": "module",
@@ -53,6 +53,7 @@
     "prepack": "node desktop/verify-version.mjs",
     "browser:install": "node runtime.mjs",
     "control": "node control.mjs",
+    "check:i18n": "node .github/scripts/check-i18n.mjs",
     "test": "npm run test:unit",
     "test:unit": "node --test --test-concurrency=1 *.test.mjs studio/*.test.mjs",
     "test:contract": "node --test --test-concurrency=1 experiments/observe-contract.test.mjs hosted/hosted.test.mjs",
@@ -75,6 +76,8 @@
     "pngjs": "7.0.0"
   },
   "devDependencies": {
+    "acorn": "8.19.0",
+    "parse5": "7.3.0",
     "resedit": "3.1.1"
   }
 }

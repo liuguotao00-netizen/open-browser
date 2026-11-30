@@ -1,3 +1,4 @@
+import { t } from "./i18n.mjs";
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { readFile, realpath, rename, writeFile } from 'node:fs/promises';
@@ -16,7 +17,7 @@ export async function engineExecutable() {
   const arch = targetArch();
   const manifest = path.join(engineDir, `engine-${version}-${process.platform}-${arch}.json`);
   if (process.platform === 'darwin' && !['arm64', 'x64'].includes(arch))
-    throw new Error('macOS 引擎目标架构必须是 arm64 或 x64。');
+    throw new Error(t("macOS engine builds require arm64 or x64."));
   try {
     const entry = JSON.parse(await readFile(manifest, 'utf8'));
     const executable = await realpath(path.join(engineDir, entry.executable));
@@ -25,13 +26,13 @@ export async function engineExecutable() {
       throw new Error('Invalid engine path');
     return executable;
   } catch {
-    throw new Error('open-browser engine unavailable. Run npm run browser:install.');
+    throw new Error(t('open-browser engine unavailable. Run npm run browser:install.'));
   }
 }
 
 async function install() {
   if (process.platform === 'darwin' && targetArch() !== process.arch)
-    throw new Error(`当前 Node 是 ${process.arch}，不能下载并登记 ${targetArch()} 引擎。请在对应架构的 macOS 或 Rosetta x64 Node 下运行。`);
+    throw new Error(t("This Node process is {0}. Install the {1} engine on matching macOS hardware or with x64 Node under Rosetta.", process.arch, targetArch()));
   process.env.PLAYWRIGHT_BROWSERS_PATH = engineDir;
   const cli = path.join(path.dirname(require.resolve('playwright-core/package.json')), 'cli.js');
   execFileSync(process.execPath, [cli, 'install', 'chromium', '--no-shell'], { stdio: 'inherit' });

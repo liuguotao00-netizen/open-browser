@@ -1,3 +1,4 @@
+import { t } from "../i18n.mjs";
 import { randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { startDemo } from './demo-site.mjs';
@@ -36,8 +37,8 @@ export function nativeDemo(call, { deliverResult = true } = {}) {
     active.add(page.pageId);
     try {
       const view = await call('observe', page);
-      const authenticated = snap => snap.text.includes('我的账号') &&
-        snap.elements.some(el => el.role === 'button' && el.name === '退出登录');
+      const authenticated = snap => snap.text.includes(t("My account")) &&
+        snap.elements.some(el => el.role === 'button' && el.name === t("Sign out"));
       if (authenticated(view)) return await complete(page,view.controlGeneration);
       const field = (role, name) => {
         const match = view.elements.find(el => el.role === role && el.name === name);
@@ -47,9 +48,9 @@ export function nativeDemo(call, { deliverResult = true } = {}) {
       const { documentId, controlGeneration } = view;
       const operationId = randomUUID();
       const actions = [
-        { kind: 'fillCredential', ref: field('textbox', '账号'), credentialRef: 'demo.username' },
-        { kind: 'fillCredential', ref: field('textbox', '密码'), credentialRef: 'demo.password' },
-        { kind: 'click', ref: field('button', '登录') },
+        { kind: 'fillCredential', ref: field('textbox', t("Username")), credentialRef: 'demo.username' },
+        { kind: 'fillCredential', ref: field('textbox', t("Password")), credentialRef: 'demo.password' },
+        { kind: 'click', ref: field('button', t("Sign in")) },
       ];
       let receipt = await call('act', { ...page, documentId, controlGeneration, operationId, actions });
       const deadline = Date.now() + 35_000;
@@ -64,7 +65,7 @@ export function nativeDemo(call, { deliverResult = true } = {}) {
       }
       if (receipt.state !== 'completed') fail(receipt.error || receipt.state);
       const after = await call('observe', page);
-      if (!authenticated(after)) fail(after.text.includes('账号或密码不正确') ? 'wrong_password' : 'account_page_unconfirmed');
+      if (!authenticated(after)) fail(after.text.includes(t("Incorrect username or password")) ? 'wrong_password' : 'account_page_unconfirmed');
       return await complete(page,after.controlGeneration);
     } finally { active.delete(page.pageId); }
   }
@@ -80,7 +81,7 @@ export function nativeDemo(call, { deliverResult = true } = {}) {
       await starting;
       if (closed) fail('service_stopped');
       const { workspaceId } = await call('createWorkspace', {
-        name: withPassword ? '自动登录' : '凭据补充', agentName: '登录助手', allowedOrigins: [site.origin],
+        name: withPassword ? t("Automatic sign-in") : t("Supply a missing credential"), agentName: t("Sign-in assistant"), allowedOrigins: [site.origin],
       });
       let page;
       try {

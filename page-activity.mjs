@@ -1,5 +1,10 @@
+import { t } from "./i18n.mjs";
 // Runs in a Chromium isolated world. The page receives only a decorative,
 // input-transparent edge. Control requests stay in the browser toolbar.
+const actionLabels = globalThis.openBrowserI18n.messageLabels({ click: "Click", doubleClick: "Double-click", hover: "Hover", press: "Press key",
+    scroll: "Scroll", drag: "Drag", fill: "Fill", fillCredential: "Fill credential", select: "Select",
+    upload: "Upload", setChecked: "Toggle" }, t);
+
 function paintEdge(state, origin) {
   const key = '__openBrowserActivityEdge';
   if (!state || location.origin !== origin) {
@@ -26,7 +31,7 @@ function paintEdge(state, origin) {
   globalThis[key] = edge;
 }
 
-function paintTarget(x, y, origin, actionKind = '操作') {
+function paintTarget(x, y, origin, actionLabel) {
   const key = '__openBrowserActionRing';
   globalThis[key]?.remove();
   delete globalThis[key];
@@ -40,9 +45,6 @@ function paintTarget(x, y, origin, actionKind = '操作') {
   ring.inert = true;
   ring.setAttribute('aria-hidden', 'true');
   ring.setAttribute('data-open-browser-target', '');
-  const actionLabels = { click: '点击', doubleClick: '双击', hover: '悬停', press: '按键',
-    scroll: '滚动', drag: '拖拽', fill: '填写', fillCredential: '填写凭据', select: '选择',
-    upload: '上传', setChecked: '切换' };
   for (const [property, value] of Object.entries({
     all: 'initial', position: 'fixed', left: (x - 11) + 'px', top: (y - 11) + 'px',
     width: '18px', height: '18px', border: '2px solid #7659e8', 'border-radius': '50%',
@@ -74,7 +76,7 @@ function paintTarget(x, y, origin, actionKind = '操作') {
   cursor.style.setProperty('left', x + 'px', 'important');
   cursor.style.setProperty('top', y + 'px', 'important');
   const label = cursor.lastElementChild;
-  label.textContent = 'Agent · ' + (actionLabels[actionKind] || '操作');
+  label.textContent = 'Agent · ' + actionLabel;
   label.style.setProperty('left', x + 120 > innerWidth ? 'auto' : '12px', 'important');
   label.style.setProperty('right', x + 120 > innerWidth ? '18px' : 'auto', 'important');
   label.style.setProperty('top', y + 40 > innerHeight ? '-22px' : '10px', 'important');
@@ -180,7 +182,7 @@ export function pageActivity() {
       if (!tab || tab.workspaceId !== workspaceId) return;
       const navigation = tab.navigation;
       const ticket = ++tab.targetRevision;
-      tab.pending = tab.pending.then(() => paint(tab, paintTarget, [x, y, origin, actionKind], () =>
+      tab.pending = tab.pending.then(() => paint(tab, paintTarget, [x, y, origin, actionLabels[actionKind] || t("Action")], () =>
         tab.generation === controlGeneration && tab.navigation === navigation && tab.mode === 'agent' &&
         tab.origin === origin && tab.edgeState === 'running' && tab.targetRevision === ticket)).catch(() => {});
     },

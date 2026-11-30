@@ -117,3 +117,6 @@ summary { cursor: pointer; font-weight: 560; }
   #work-summary { grid-template-columns: 1fr 1fr; }
   #work-summary > div:last-child { grid-column: span 2; border: 0; border-top: 1px solid var(--line); }
 }
+
+.studio-language { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.studio-language select { width: auto; font: inherit; }

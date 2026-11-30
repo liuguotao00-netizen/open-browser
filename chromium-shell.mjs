@@ -1,3 +1,4 @@
+import { interfaceLanguage, locale, t } from './i18n.mjs';
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { copyFile, link, lstat, mkdir, mkdtemp, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises';
@@ -52,7 +53,7 @@ async function macPersistentEngine() {
     await run('/usr/bin/codesign', ['--verify', '-R=' + requirement, path.resolve(executable, '../../..')]);
     return executable;
   } catch (cause) {
-    throw new Error('macOS 持久浏览需要已用 Developer ID 签名的 open-browser v2 引擎。请在项目目录执行 npm run build，再重新启动。', { cause });
+    throw new Error(t("Persistent browsing on macOS requires an Open Browser v2 engine signed with Developer ID. Run npm run build in the project directory and restart."), { cause });
   }
 }
 
@@ -73,7 +74,7 @@ async function prepareProfile(profileDir) {
   // Its existence is the migration record, even if the user later deletes all bookmarks.
   await mkdir(stateDir, { recursive: true, mode: 0o700 });
   try {
-    if (!(await lstat(profileDir)).isDirectory()) throw new Error('无效的 open-browser v2 资料目录。');
+    if (!(await lstat(profileDir)).isDirectory()) throw new Error(t("Invalid Open Browser v2 profile directory."));
     return;
   } catch (error) { if (error.code !== 'ENOENT') throw error; }
   const staging = await mkdtemp(path.join(stateDir, '.open-browser-profile-v2-'));
@@ -135,6 +136,7 @@ export async function launchChromiumShell({ profileDir = defaultProfile, headles
       ignoreDefaultArgs: ['--disable-extensions', '--disable-popup-blocking',
         ...(!customEngine ? ['--use-mock-keychain', '--password-store=basic'] : [])],
       args: [...chromiumPrivacyArgs(), ...(restoreSession ? ['--restore-last-session'] : []), '--load-extension=' + extensionDir, '--window-size=1240,860',
+        ...(interfaceLanguage().preference !== 'system' || process.env.OPEN_BROWSER_LOCALE ? ['--lang=' + locale] : []),
         ...(process.platform === 'linux' ? ['--class=open-browser', '--name=open-browser'] : []),
         ...(netLogPath ? ['--log-net-log=' + netLogPath, '--net-log-capture-mode=Default'] : [])],
     });
@@ -151,7 +153,7 @@ export async function launchChromiumShell({ profileDir = defaultProfile, headles
           {url:marker,background:true,focus:false}).then(target => { targetId = target.targetId; })]);
         await page.goto('chrome://settings/appearance');
         const applied = await page.evaluate(() => chrome.settingsPrivate.setPref('bookmark_bar.show_tab_groups',false,''));
-        if (!applied) throw new Error('无法设置书签栏的标签组显示方式。');
+        if (!applied) throw new Error(t("Could not configure tab groups on the bookmarks bar."));
       } catch (error) {
         await context.close();
         throw error;
