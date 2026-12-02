@@ -159,7 +159,7 @@ async function waitActionable(service, ws, tab, op, el, kind, documentId, genera
   fail('operation_cancelled');
 }
 
-export async function perform(service, ws, tab, { documentId, controlGeneration, actions, observeAfter }, op, { finalize = true } = {}) {
+export async function perform(service, ws, tab, { documentId, controlGeneration, actions, observeAfter, observationOptions }, op, { finalize = true } = {}) {
   const before = tab.lastObservation;
   const receipt = op.receipt;
   if (op.cancel) { receipt.state = 'cancelled'; receipt.phase = 'cancelled'; return; }
@@ -389,7 +389,7 @@ export async function perform(service, ws, tab, { documentId, controlGeneration,
     receipt.phase = 'verifying';
     try {
       service.requireControl(ws, controlGeneration);
-      const after = await service.observe(ws, tab);
+      const after = await service.observe(ws, tab, observationOptions);
       const comparable = before?.controlGeneration === controlGeneration && before.documentId === after.documentId;
       const payload = observeAfter === 'delta' && comparable ? {delta:observationDelta(before,after)} : {observation:after};
       tab.actionObservation = { operationId: receipt.operationId, generation: controlGeneration,

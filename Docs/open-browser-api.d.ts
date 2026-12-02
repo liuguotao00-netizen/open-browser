@@ -90,6 +90,13 @@ export interface ObservedElement {
   pressed?: boolean|'mixed';
   selected?: boolean;
   expanded?: boolean;
+  valueNow?: number;
+  valueMin?: number;
+  valueMax?: number;
+  level?: number;
+  positionInSet?: number;
+  setSize?: number;
+  orientation?: 'horizontal'|'vertical';
   options?: Array<{label:string; value:string}>;
 }
 export interface WorkspaceDownload extends PageHandle {

@@ -238,6 +238,78 @@ test('semantic pointer actions preserve real event order and state', async t => 
   assert.equal(await site.locator('#scroll').evaluate(node => node.scrollTop > 0), true);
 });
 
+test('observeAndAct keeps the requested observation scope for action deltas', async t => {
+  const siblings = Array.from({length:50}, (_, index) => `<button>Sibling ${index + 1}</button>`).join('');
+  const server = createServer((_req, res) => res.writeHead(200, {'content-type':'text/html'}).end(
+    '<button id="apply" aria-pressed="false" onclick="this.setAttribute(\'aria-pressed\',\'true\')">Apply</button>' + siblings));
+  server.listen(0, '127.0.0.1'); await once(server, 'listening');
+  const origin = 'http://127.0.0.1:' + server.address().port;
+  const browser = await launchBrowser(), service = new BrowserService(browser);
+  t.after(async () => {
+    await service.shutdown(); await browser.close(); server.closeAllConnections();
+    await new Promise(resolve => server.close(resolve));
+  });
+  const call = (method, params) => service.call(method, params, 'scope-test');
+  const workspace = await call('createWorkspace', {name:'Scoped delta', allowedOrigins:[origin]});
+  const page = await call('openPage', {workspaceId:workspace.workspaceId, url:origin});
+  const before = await call('observe', {...page, name:'Apply'});
+  const result = await call('observeAndAct', {
+    ...page, name:'Apply', operationId:randomUUID(),
+    actions:[{kind:'click', ref:before.elements[0].ref}], observeAfter:'delta', waitMs:3000,
+  });
+  assert.equal(result.receipt.state, 'completed');
+  assert.deepEqual(result.receipt.delta.added, []);
+  assert.deepEqual(result.receipt.delta.removed, []);
+  assert.equal(result.receipt.delta.changed.length, 1);
+  assert.equal(result.receipt.delta.changed[0].name, 'Apply');
+  assert.equal(result.receipt.delta.changed[0].pressed, true);
+});
+
+test('observation exposes and operates common ARIA controls', async t => {
+  const html = `<div role="menuitem" tabindex="0" aria-label="Router options" style="display:block;width:120px;height:24px" onclick="document.querySelector('#result').textContent='menu'">Router</div>
+    <div role="slider" tabindex="0" aria-label="Zoom level" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50" aria-orientation="horizontal" style="display:block;width:120px;height:24px"
+      onkeydown="if(event.key==='ArrowRight')this.setAttribute('aria-valuenow',String(Number(this.getAttribute('aria-valuenow'))+1))"></div>
+    <div role="treeitem" tabindex="0" aria-label="Mesh layer" aria-level="1" style="display:block;width:120px;height:24px" onclick="document.querySelector('#result').textContent='tree'">Mesh</div>
+    <div role="combobox" tabindex="0" aria-label="Material picker" style="display:block;width:120px;height:24px">Material</div>
+    <output id="result"></output>`;
+  const server = createServer((_req, res) => res.writeHead(200, {'content-type':'text/html'}).end(html));
+  server.listen(0, '127.0.0.1'); await once(server, 'listening');
+  const origin = 'http://127.0.0.1:' + server.address().port;
+  const browser = await launchBrowser(), service = new BrowserService(browser);
+  t.after(async () => {
+    await service.shutdown(); await browser.close(); server.closeAllConnections();
+    await new Promise(resolve => server.close(resolve));
+  });
+  const call = (method, params) => service.call(method, params, 'aria-test');
+  const workspace = await call('createWorkspace', {name:'ARIA controls', allowedOrigins:[origin]});
+  const page = await call('openPage', {workspaceId:workspace.workspaceId, url:origin});
+  async function act(view, action) {
+    const operationId = randomUUID();
+    await call('act', {...page, documentId:view.documentId, controlGeneration:view.controlGeneration,
+      operationId, actions:[action]});
+    await service.workspaces.get(workspace.workspaceId).tail;
+    return call('getOperation', {workspaceId:workspace.workspaceId, operationId});
+  }
+  const view = await call('observe', page);
+  assert.deepEqual(view.elements.map(({role,name}) => [role,name]), [
+    ['menuitem','Router options'], ['slider','Zoom level'], ['treeitem','Mesh layer'], ['combobox','Material picker'],
+  ]);
+  assert.equal(view.elements.find(element => element.role === 'combobox').options, undefined);
+  const slider = view.elements.find(element => element.role === 'slider');
+  assert.equal(slider.valueMin, 0);
+  assert.equal(slider.valueMax, 100);
+  assert.equal(slider.valueNow, 50);
+  assert.equal(slider.orientation, 'horizontal');
+  assert.equal((await act(view, {kind:'click', ref:view.elements[0].ref})).state, 'completed');
+  const afterMenu = await call('observe', page);
+  assert.equal((await service.workspaces.get(workspace.workspaceId).pages.get(page.pageId).page.locator('#result').textContent()), 'menu');
+  assert.equal((await act(afterMenu, {kind:'press', ref:afterMenu.elements.find(element => element.role === 'slider').ref, key:'ArrowRight'})).state, 'completed');
+  const afterSlider = await call('observe', page);
+  assert.equal(afterSlider.elements.find(element => element.role === 'slider').valueNow, 51);
+  assert.equal((await act(afterSlider, {kind:'click', ref:afterSlider.elements.find(element => element.role === 'treeitem').ref})).state, 'completed');
+  assert.equal(await service.workspaces.get(workspace.workspaceId).pages.get(page.pageId).page.locator('#result').textContent(), 'tree');
+});
+
 test('reobserving reordered identical buttons preserves their targets and retires a replacement', async t => {
   const server = createServer((_req, res) => res.writeHead(200, {'content-type':'text/html'}).end(
     '<button id="first">Pick</button><button id="second">Pick</button><output></output>' +

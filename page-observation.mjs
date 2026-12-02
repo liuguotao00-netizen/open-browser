@@ -117,9 +117,20 @@ export function inspectDocument(options = {}) {
     }
     if (el.matches('input[type="checkbox"],input[type="radio"]'))
       state.checked = el.indeterminate && el.type === 'checkbox' ? 'mixed' : el.checked;
+    for (const [attribute, key] of [
+      ['aria-valuenow', 'valueNow'], ['aria-valuemin', 'valueMin'], ['aria-valuemax', 'valueMax'],
+      ['aria-level', 'level'], ['aria-posinset', 'positionInSet'], ['aria-setsize', 'setSize'],
+    ]) {
+      const raw = el.getAttribute(attribute);
+      if (raw === null || raw.trim() === '') continue;
+      const value = Number(raw);
+      if (Number.isFinite(value)) state[key] = value;
+    }
+    const orientation = el.getAttribute('aria-orientation');
+    if (orientation === 'horizontal' || orientation === 'vertical') state.orientation = orientation;
     return state;
   }
-  const selector='[role="checkbox"],[role="radio"],[role="switch"],[role="tab"],[role="option"],a[href],button,input,textarea,select,label,[role="button"],[role="link"],[contenteditable="true"]';
+  const selector='[role="checkbox"],[role="radio"],[role="switch"],[role="tab"],[role="option"],[role="menuitem"],[role="menuitemcheckbox"],[role="menuitemradio"],[role="slider"],[role="spinbutton"],[role="treeitem"],[role="gridcell"],[role="searchbox"],[role="combobox"],[role="listbox"],a[href],button,input,textarea,select,label,[role="button"],[role="link"],[contenteditable="true"]';
   const offset=options.elementOffset===undefined?0:options.elementOffset;
   const limit=options.limit??180;
   let seen=0,moreControls=false;
@@ -175,7 +186,7 @@ export function inspectDocument(options = {}) {
     else if (el.matches('select')) role = 'combobox';
     else if (['checkbox', 'radio'].includes(type)) role = type;
     const labels = Array.from(el.labels || []).filter(visible).map(label => visibleText(label, 160)).join(' ');
-    const caption = ['button', 'link'].includes(role) ? visibleText(el, 160) : '';
+    const caption = visibleText(el, 160);
     const submitText = el.matches('input[type="submit"],input[type="button"]') ? el.value : '';
     let referenced = '';
     for (const id of (el.getAttribute('aria-labelledby') || '').match(/\S+/g) || []) {
@@ -187,7 +198,7 @@ export function inspectDocument(options = {}) {
     }
     const name = referenced || el.getAttribute('aria-label') || labels || caption || submitText
       || el.getAttribute('placeholder') || el.getAttribute('name') || role;
-    const choices = role === 'combobox' ? Array.from(el.options).slice(0, 64)
+    const choices = role === 'combobox' && el.options ? Array.from(el.options).slice(0, 64)
       .map(option => ({ label: option.label.slice(0, 160), value: option.value.slice(0, 256) })) : undefined;
     add(el,{ role, name: name.trim().slice(0,160), ...stateOf(el), ...(choices && {options:choices}) });
   }
@@ -304,6 +315,8 @@ export async function observeFrames(page, origins, redact, padding=0) {
 }
 
 export function observationDelta(before, after) {
+  const stateKeys = ['checked', 'pressed', 'expanded', 'selected', 'valueNow', 'valueMin', 'valueMax',
+    'level', 'positionInSet', 'setSize', 'orientation'];
   const removed = before.elements.map(({role, name}) => ({role, name}));
   const added = [];
   for (const {role, name} of after.elements) {
@@ -315,7 +328,7 @@ export function observationDelta(before, after) {
   const oldByRef = new Map(before.elements.map(item => [item.ref, item]));
   const changed = after.elements.filter(item => {
     const old = oldByRef.get(item.ref);
-    return old && ['checked','pressed','expanded','selected'].some(key => item[key] !== old[key]);
+    return old && stateKeys.some(key => item[key] !== old[key]);
   });
   return { ...(changed.length && {changed}), textChanged, ...(textChanged && { text: after.text }), added, removed };
 }

@@ -57,6 +57,14 @@ const statusQueries = new Set(['getWorkspace', 'visualStatus', 'listDownloads', 
   'listUploads', 'getOperation', 'diagnoseOperation', 'listOperations', 'listEvents', 'eventCursor',
   'waitForEvent', 'getRecoverySummary']);
 
+const observationScopeKeys = Object.freeze(['name', 'region', 'locator', 'limit', 'frameControls', 'includeFrames']);
+
+function observationScope(params = {}) {
+  const scope = {};
+  for (const key of observationScopeKeys) if (params[key] !== undefined) scope[key] = params[key];
+  return scope;
+}
+
 export class BrowserService {
   constructor(browser, { concurrency = 4, lowMemoryMiB = Number(process.env.OPEN_BROWSER_LOW_MEMORY_MIB || 0), idleTimeoutMs = 30 * 60_000, sharedContext, groupTab, onActivity, onActionTarget,
     journalPath, tabRecovery, releaseTab, setInputGuard, withAgentInput, inputGuardMode, readOnlyObserver = readDocumentSummary } = {}) {
@@ -1054,7 +1062,7 @@ export class BrowserService {
       { kind: 'observe', pageId: tab.id });
     const receipt = this.act(ws, { workspaceId: ws.id, pageId: tab.id, operationId,
       documentId: observation.documentId, controlGeneration: observation.controlGeneration,
-      actions, timeoutMs, observeAfter });
+      actions, timeoutMs, observeAfter, observationOptions: observationScope(observeParams) });
     const op = ws.operations.get(operationId);
     return { observation, receipt:waitMs && op ? await this.waitReceipt(ws, op, waitMs) : receipt };
   }
@@ -1063,7 +1071,9 @@ export class BrowserService {
     const {pageId,documentId,controlGeneration,actions,observeAfter,timeoutMs}=params;
     if(params[workflowOrigin]) return createHash('sha256').update(JSON.stringify(
       ['runWorkflow',pageId,documentId,controlGeneration,params[workflowOrigin],actions,timeoutMs])).digest('hex');
-    return createHash('sha256').update(JSON.stringify(['act',pageId,documentId,controlGeneration,actions,observeAfter,timeoutMs])).digest('hex');
+    const digest = ['act',pageId,documentId,controlGeneration,actions,observeAfter,timeoutMs];
+    if (params.observationOptions !== undefined) digest.push(params.observationOptions);
+    return createHash('sha256').update(JSON.stringify(digest)).digest('hex');
   }
 
   act(ws, params) {
